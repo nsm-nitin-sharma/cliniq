@@ -756,25 +756,22 @@ export function VoiceOrb({
 
   const contextHint =
     orbState === "listening"
-      ? liveTranscript || "Listening… speak naturally"
+      ? liveTranscript || "Listening…"
       : orbState === "thinking"
-        ? "Resolving intent…"
+        ? "Resolving…"
         : orbState === "working"
-          ? "Applying update…"
+          ? "Applying…"
           : orbState === "confirmed"
-            ? "Committed"
+            ? "Done"
             : orbState === "canceled"
               ? "Canceled"
               : inPatientContext
-                ? `${activePatientName} · Space or “Hello Niko”`
-                : "Clinic voice · Space or “Hello Niko”";
+                ? `${activePatientName} · Press Space`
+                : "Ask Niko · Space or “Hello Niko”";
 
   const quickPhrases = inPatientContext
     ? QUICK_PHRASES_CONSULT
     : QUICK_PHRASES_CLINIC;
-
-  const eqActive =
-    orbState === "listening" || orbState === "thinking" || orbState === "working";
 
   return (
     <div
@@ -783,7 +780,7 @@ export function VoiceOrb({
           "--dock-offset": `${sidebarOffsetPx / 2}px`,
         } as React.CSSProperties
       }
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 md:translate-x-[calc(-50%+var(--dock-offset))] z-40 w-[calc(100%-24px)] max-w-xl flex flex-col items-center gap-3 pointer-events-none print:hidden transition-transform duration-200 ease-out motion-reduce:transition-none"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 md:translate-x-[calc(-50%+var(--dock-offset))] z-40 w-[calc(100%-24px)] max-w-lg flex flex-col items-center gap-3 pointer-events-none print:hidden transition-transform duration-200 ease-out motion-reduce:transition-none"
     >
       <AnimatePresence>
         {(staged || composerOpen || lastUndo) && (
@@ -931,11 +928,11 @@ export function VoiceOrb({
         )}
       </AnimatePresence>
 
-      {/* Unclipped Bottom-Center Acoustic Hardware Dock */}
+      {/* Clean Unclipped Bottom-Center Acoustic Hardware Dock */}
       <div
         role="region"
         aria-label="Niko Voice Dock"
-        className="w-full sm:w-auto min-h-[76px] p-2 pr-3.5 rounded-full cliniq-orb-stage backdrop-blur-2xl flex items-center gap-3 pointer-events-auto"
+        className="w-full sm:w-auto h-[72px] p-1.5 pr-3 rounded-full cliniq-orb-stage backdrop-blur-2xl flex items-center gap-3 pointer-events-auto"
       >
         <button
           type="button"
@@ -961,7 +958,7 @@ export function VoiceOrb({
               : "Activate Niko voice orb (Space)"
           }
           style={{ boxShadow: STATE_PALETTES[orbState].shadowGlow }}
-          className={`relative h-[60px] w-[60px] shrink-0 rounded-full flex items-center justify-center ring-1 ring-white/25 transition-transform duration-200 motion-reduce:transition-none active:scale-95 ${
+          className={`relative h-[60px] w-[60px] shrink-0 rounded-full flex items-center justify-center ring-1 ring-white/20 transition-transform duration-200 motion-reduce:transition-none active:scale-95 ${
             orbState === "listening" ? "scale-105" : "hover:scale-105"
           }`}
         >
@@ -975,7 +972,7 @@ export function VoiceOrb({
               <Check className="h-5 w-5 text-tv-live" strokeWidth={2.5} />
             </span>
           ) : orbState === "listening" ? (
-            <span className="absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-full bg-brand border-2 border-dock flex items-center justify-center pointer-events-none">
+            <span className="absolute bottom-0 right-0 h-4.5 w-4.5 rounded-full bg-brand border-2 border-dock flex items-center justify-center pointer-events-none">
               <Mic className="h-2.5 w-2.5 text-white" />
             </span>
           ) : null}
@@ -987,82 +984,40 @@ export function VoiceOrb({
               ? stopListeningAndParse()
               : startListening()
           }
-          className="min-w-0 flex-1 pr-2 cursor-pointer flex flex-col gap-0.5"
+          className="min-w-0 flex-1 pr-2 cursor-pointer"
         >
-          <div className="flex items-center gap-2">
-            <span
-              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                inPatientContext ? "bg-brand" : "bg-ok"
-              }`}
-            />
-            <span className="text-[11px] font-semibold text-white/60 truncate">
-              {inPatientContext ? `${activePatientName} chart` : "Clinic workspace"}
-            </span>
-            <span className="hidden sm:inline-flex items-center gap-0.5 h-4 px-1.5 ml-1" aria-hidden="true">
-              {[0.45, 0.9, 0.65, 1, 0.55].map((hScale, idx) => (
-                <motion.span
-                  key={idx}
-                  animate={
-                    eqActive && !reducedMotion
-                      ? { scaleY: [0.35, hScale, 0.45, hScale * 0.85] }
-                      : { scaleY: 0.35 }
-                  }
-                  transition={
-                    eqActive && !reducedMotion
-                      ? {
-                          duration: 0.75 + idx * 0.08,
-                          repeat: Infinity,
-                          repeatType: "mirror",
-                          ease: "easeInOut",
-                        }
-                      : { duration: 0.2 }
-                  }
-                  className={`w-0.5 h-3.5 rounded-full origin-center ${
-                    eqActive ? "bg-brand-soft" : "bg-white/25"
-                  }`}
-                />
-              ))}
-            </span>
-          </div>
-
           <p
             role="status"
             aria-live="polite"
-            className="text-[13px] font-medium text-white truncate max-w-[230px] sm:max-w-[280px]"
+            className="text-[13px] font-medium text-white/90 truncate max-w-[240px] sm:max-w-[270px]"
           >
-            {orbState === "idle"
-              ? inPatientContext
-                ? "Speak Rx, vitals, or clinic command"
-                : "Speak clinic, schedule, or queue command"
-              : contextHint}
+            {contextHint}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <kbd className="hidden md:inline-flex items-center h-6 px-2 rounded-md cliniq-keycap text-[10.5px] font-medium text-white/65">
-            Space
-          </kbd>
-
           <button
             type="button"
             onClick={() => setWakeWordEnabled((v) => !v)}
             aria-pressed={wakeWordEnabled}
+            aria-label={
+              wakeWordEnabled
+                ? "Disable Hello Niko hands-free wake"
+                : "Enable Hello Niko hands-free wake"
+            }
             disabled={!speechSupported}
             title={
               speechSupported
-                ? 'Hands-free wake phrase ("Hello Niko" / "Only Niko")'
+                ? 'Hands-free wake ("Hello Niko" / "Only Niko")'
                 : "Web Speech recognition unavailable"
             }
-            className={`h-9 px-3 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+            className={`h-9 w-9 rounded-full inline-flex items-center justify-center transition-colors ${
               wakeWordEnabled
                 ? "bg-brand text-white"
-                : "bg-white/10 text-white/80 hover:text-white hover:bg-white/15 disabled:opacity-35"
+                : "bg-white/10 text-white/75 hover:text-white hover:bg-white/15 disabled:opacity-35"
             }`}
           >
-            <Volume2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">
-              {wakeWordEnabled ? "Wake on" : "Niko"}
-            </span>
+            <Volume2 className="h-4 w-4" />
           </button>
 
           <button
@@ -1074,10 +1029,10 @@ export function VoiceOrb({
             className={`h-9 w-9 rounded-full inline-flex items-center justify-center transition-colors ${
               composerOpen
                 ? "bg-white text-dock"
-                : "bg-white/10 text-white/80 hover:text-white hover:bg-white/15"
+                : "bg-white/10 text-white/75 hover:text-white hover:bg-white/15"
             }`}
           >
-            <Keyboard className="h-3.5 w-3.5" />
+            <Keyboard className="h-4 w-4" />
           </button>
 
           {(orbState !== "idle" || staged !== null) && (
@@ -1088,7 +1043,7 @@ export function VoiceOrb({
               title="Cancel (Esc)"
               className="h-9 w-9 rounded-full bg-alert/25 text-white hover:bg-alert/40 inline-flex items-center justify-center transition-colors"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>

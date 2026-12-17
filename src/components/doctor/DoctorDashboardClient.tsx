@@ -1110,11 +1110,15 @@ export function DoctorDashboardClient({
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="h-9.5 px-3.5 rounded-full bg-surface hover:bg-ice active:scale-95 disabled:opacity-45 border border-rule text-[12.5px] text-muted hover:text-ink inline-flex items-center gap-2 transition-colors"
+              className="h-10 px-4 sm:w-72 md:w-80 lg:w-96 justify-between rounded-full bg-surface hover:bg-ice active:scale-95 disabled:opacity-45 border border-rule text-[12.5px] text-muted hover:text-ink inline-flex items-center gap-3 transition-colors"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Find patient</span>
-              <kbd className="hidden md:inline text-[10.5px] px-1.5 py-0.5 rounded bg-recessed text-muted tabular-nums">
+              <span className="inline-flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline truncate">
+                  Search patients by name or phone…
+                </span>
+              </span>
+              <kbd className="hidden md:inline text-[10.5px] px-2 py-0.5 rounded bg-recessed text-muted tabular-nums shrink-0">
                 ⌘K
               </kbd>
             </button>
@@ -1359,7 +1363,7 @@ export function DoctorDashboardClient({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
               transition={{ type: "spring", stiffness: 400, damping: 32 }}
-              className="relative z-10 w-full max-w-lg cliniq-bento-card overflow-hidden"
+              className="relative z-10 w-full max-w-2xl cliniq-bento-card overflow-hidden"
             >
               <div className="px-4 h-13 border-b border-rule flex items-center gap-2.5">
                 <Search className="h-4 w-4 text-muted shrink-0" />
