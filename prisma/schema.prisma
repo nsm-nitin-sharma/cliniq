@@ -1,0 +1,975 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Core Platform Enums
+// ---------------------------------------------------------------------------
+
+enum PlatformRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum ClinicRole {
+  CLINIC_ADMIN
+  DOCTOR
+  RECEPTION_STAFF
+}
+
+enum PlanTier {
+  TRIAL
+  PRO
+  ENTERPRISE
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  EXPIRED_READ_ONLY
+  CANCELLED
+}
+
+enum TvPrivacyMode {
+  FULL_NAME
+  FIRST_NAME_INITIAL
+  TOKEN_ONLY
+}
+
+enum PayoutKycStatus {
+  NOT_CONNECTED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BookingSource {
+  ONLINE_PAID
+  WALK_IN
+  FOLLOW_UP
+}
+
+enum AppointmentStatus {
+  HELD
+  CONFIRMED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  EXPIRED
+}
+
+enum PaymentKind {
+  BOOKING_FEE
+  SUBSCRIPTION
+  AD_PLACEMENT
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum DispatchChannel {
+  EMAIL
+  WHATSAPP_LINK
+  PDF_DOWNLOAD
+}
+
+enum DispatchStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum VoiceScope {
+  PATIENT
+  GLOBAL
+}
+
+enum VoiceExecutionStatus {
+  STAGED
+  CONFIRMED
+  CANCELLED
+  UNDONE
+  REJECTED
+}
+
+enum ExportFormat {
+  JSON_BUNDLE
+  CSV
+  PDF_ARCHIVE
+}
+
+enum ExportStatus {
+  PENDING
+  READY
+  EXPIRED
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Authentication & Platform Identity (Auth.js v5 + RBAC)
+// ---------------------------------------------------------------------------
+
+model User {
+  id             String       @id @default(cuid())
+  name           String?
+  email          String       @unique
+  emailVerified  DateTime?
+  image          String?
+  phoneHash      String?      @db.VarChar(128)
+  phoneEncrypted String?
+  globalRole     PlatformRole @default(USER)
+  tokenVersion   Int          @default(1)
+  isSuspended    Boolean      @default(false)
+  locale         String       @default("en-IN")
+  timezone       String       @default("Asia/Kolkata")
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  accounts            Account[]
+  sessions            Session[]
+  authenticators      Authenticator[]
+  ownedOrganizations  Organization[]
+  clinicMemberships   ClinicMembership[]
+  sentInvitations     ClinicInvitation[]    @relation("InvitationSender")
+  doctorProfile       DoctorProfile?
+  patientProfile      PatientProfile?
+  bookedAppointments  Appointment[]         @relation("AppointmentBooker")
+  createdBlocks       CalendarBlock[]
+  paymentsMade        Payment[]
+  recordedVitals      VitalRecord[]
+  uploadedDocuments   ClinicalDocument[]
+  voiceCommandLogs    VoiceCommandLog[]
+  requestedExports    DataExportJob[]
+  auditLogs           AuditLog[]
+
+  @@index([email])
+  @@index([phoneHash])
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Authenticator {
+  credentialID         String  @unique
+  userId               String
+  providerAccountId    String
+  credentialPublicKey  String
+  counter              Int
+  credentialDeviceType String
+  credentialBackedUp   Boolean
+  transports           String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, credentialID])
+  @@map("authenticators")
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Tenant Organization, Clinics, Subscriptions & Payout Accounts
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id           String    @id @default(cuid())
+  ownerUserId  String
+  name         String
+  slug         String    @unique
+  billingEmail String?
+  gstin        String?   @db.VarChar(20)
+  metadata     Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  owner   User     @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  clinics Clinic[]
+
+  @@index([ownerUserId])
+  @@map("organizations")
+}
+
+model Clinic {
+  id                        String        @id @default(cuid())
+  organizationId            String
+  name                      String
+  slug                      String        @unique
+  tagline                   String?
+  phone                     String?
+  email                     String?
+  websiteUrl                String?
+  addressLine1              String?
+  addressLine2              String?
+  city                      String?
+  state                     String?
+  postalCode                String?
+  country                   String        @default("IN")
+  latitude                  Float?
+  longitude                 Float?
+  timezone                  String        @default("Asia/Kolkata")
+  currency                  String        @default("INR")
+  googlePlaceId             String?       @unique
+  googleRating              Float?
+  googleReviewCount         Int           @default(0)
+  googleReviewsLastSyncedAt DateTime?
+  isPubliclyListed          Boolean       @default(true)
+  logoUrl                   String?
+  rxHeaderText              String?
+  rxFooterText              String?
+  tvPrivacyMode             TvPrivacyMode @default(FIRST_NAME_INITIAL)
+  bookingFeePaise           Int           @default(4900)
+  cancellationCutoffHours   Int           @default(4)
+  metadata                  Json?
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @updatedAt
+  deletedAt                 DateTime?
+
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  subscription        ClinicSubscription?
+  payoutAccount       ClinicPayoutAccount?
+  memberships         ClinicMembership[]
+  invitations         ClinicInvitation[]
+  doctorAssignments   ClinicDoctorAssignment[]
+  services            Service[]
+  weeklySchedules     WeeklySchedule[]
+  scheduleOverrides   ScheduleOverride[]
+  calendarBlocks      CalendarBlock[]
+  patients            ClinicPatient[]
+  appointments        Appointment[]
+  payments            Payment[]
+  paymentTransfers    PaymentTransfer[]
+  sponsoredPlacements SponsoredPlacement[]
+  encounters          Encounter[]
+  vitalRecords        VitalRecord[]
+  prescriptions       Prescription[]
+  dispatchLogs        PrescriptionDispatchLog[]
+  clinicalDocuments   ClinicalDocument[]
+  voiceCommandLogs    VoiceCommandLog[]
+  dataExportJobs      DataExportJob[]
+  auditLogs           AuditLog[]
+
+  @@index([organizationId])
+  @@index([city, isPubliclyListed])
+  @@index([isPubliclyListed, googleRating])
+  @@map("clinics")
+}
+
+model ClinicSubscription {
+  id                     String             @id @default(cuid())
+  clinicId               String             @unique
+  planTier               PlanTier           @default(TRIAL)
+  billingCycle           BillingCycle?
+  status                 SubscriptionStatus @default(TRIALING)
+  trialStartsAt          DateTime           @default(now())
+  trialEndsAt            DateTime
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelledAt            DateTime?
+  maxDoctors             Int                @default(1)
+  extraDoctorSeats       Int                @default(0)
+  maxStaff               Int                @default(1)
+  extraStaffSeats        Int                @default(0)
+  trialBookingQuota      Int                @default(25)
+  trialBookingsUsed      Int                @default(0)
+  razorpayCustomerId     String?
+  razorpaySubscriptionId String?            @unique
+  metadata               Json?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  clinic   Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([status, trialEndsAt])
+  @@index([planTier, status])
+  @@map("clinic_subscriptions")
+}
+
+model ClinicPayoutAccount {
+  id                   String          @id @default(cuid())
+  clinicId             String          @unique
+  gateway              String          @default("razorpay")
+  linkedAccountId      String?         @unique
+  kycStatus            PayoutKycStatus @default(NOT_CONNECTED)
+  splitShareBps        Int             @default(0)
+  payoutEnabled        Boolean         @default(false)
+  accountHolderNameEnc String?
+  accountLast4         String?         @db.VarChar(4)
+  ifscCode             String?         @db.VarChar(16)
+  metadata             Json?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  clinic    Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  transfers PaymentTransfer[]
+
+  @@map("clinic_payout_accounts")
+}
+
+// ---------------------------------------------------------------------------
+// RBAC Memberships, Invites, Doctor Profiles & Clinic Assignments
+// ---------------------------------------------------------------------------
+
+model ClinicMembership {
+  id          String     @id @default(cuid())
+  clinicId    String
+  userId      String
+  role        ClinicRole
+  isActive    Boolean    @default(true)
+  permissions Json?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, userId])
+  @@index([userId, isActive])
+  @@index([clinicId, role, isActive])
+  @@map("clinic_memberships")
+}
+
+model ClinicInvitation {
+  id              String     @id @default(cuid())
+  clinicId        String
+  email           String
+  role            ClinicRole
+  tokenHash       String     @unique
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime   @default(now())
+
+  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, email])
+  @@map("clinic_invitations")
+}
+
+model DoctorProfile {
+  id                       String    @id @default(cuid())
+  userId                   String    @unique
+  slug                     String    @unique
+  displayName              String
+  qualifications           String?
+  specialty                String
+  registrationNumber       String?
+  bio                      String?
+  avatarUrl                String?
+  signatureImageUrl        String?
+  consultationFeePaise     Int       @default(50000)
+  defaultSlotBufferMinutes Int       @default(0)
+  advanceBookingDays       Int       @default(30)
+  isAcceptingBookings      Boolean   @default(true)
+  googleRating             Float?
+  googleReviewCount        Int       @default(0)
+  metadata                 Json?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  deletedAt                DateTime?
+
+  user                User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinicAssignments   ClinicDoctorAssignment[]
+  services            Service[]
+  weeklySchedules     WeeklySchedule[]
+  scheduleOverrides   ScheduleOverride[]
+  calendarBlocks      CalendarBlock[]
+  appointments        Appointment[]
+  sponsoredPlacements SponsoredPlacement[]
+  encounters          Encounter[]
+  prescriptions       Prescription[]
+
+  @@index([specialty, isAcceptingBookings])
+  @@index([displayName])
+  @@map("doctor_profiles")
+}
+
+model ClinicDoctorAssignment {
+  id              String   @id @default(cuid())
+  clinicId        String
+  doctorId        String
+  cabinLabel      String?
+  isPrimaryClinic Boolean  @default(true)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  clinic Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, doctorId])
+  @@index([doctorId, isActive])
+  @@map("clinic_doctor_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Services, Weekly Hours, Overrides & Emergency Calendar Blocks
+// ---------------------------------------------------------------------------
+
+model Service {
+  id                 String   @id @default(cuid())
+  clinicId           String
+  doctorId           String
+  name               String
+  description        String?
+  durationMinutes    Int
+  bufferAfterMinutes Int      @default(0)
+  pricePaise         Int
+  colorTag           String?
+  isActive           Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  metadata           Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor       DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([clinicId, doctorId, isActive])
+  @@map("services")
+}
+
+model WeeklySchedule {
+  id          String   @id @default(cuid())
+  clinicId    String
+  doctorId    String
+  dayOfWeek   Int      // 0 = Sunday .. 6 = Saturday
+  startMinute Int      // Minutes from 00:00 (e.g., 540 = 09:00)
+  endMinute   Int
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, doctorId, dayOfWeek, isActive])
+  @@map("weekly_schedules")
+}
+
+model ScheduleOverride {
+  id           String   @id @default(cuid())
+  clinicId     String
+  doctorId     String
+  overrideDate DateTime @db.Date
+  isDayOff     Boolean  @default(false)
+  startMinute  Int?
+  endMinute    Int?
+  reason       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clinic Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, doctorId, overrideDate])
+  @@map("schedule_overrides")
+}
+
+model CalendarBlock {
+  id              String   @id @default(cuid())
+  clinicId        String
+  doctorId        String
+  startsAt        DateTime @db.Timestamptz(6)
+  endsAt          DateTime @db.Timestamptz(6)
+  reason          String?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  clinic    Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdBy User          @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, startsAt, endsAt])
+  @@map("calendar_blocks")
+}
+
+// ---------------------------------------------------------------------------
+// Global Patient Account & Strictly Clinic-Isolated Clinical Patient Chart
+// ---------------------------------------------------------------------------
+
+model PatientProfile {
+  id                String    @id @default(cuid())
+  userId            String?   @unique
+  guardianProfileId String?
+  fullName          String
+  email             String?
+  phoneHash         String?   @db.VarChar(128)
+  phoneEncrypted    String?
+  dateOfBirth       DateTime? @db.Date
+  sex               String?
+  bloodGroup        String?
+  metadata          Json?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  user          User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guardian      PatientProfile?  @relation("PatientDependents", fields: [guardianProfileId], references: [id], onDelete: SetNull)
+  dependents    PatientProfile[] @relation("PatientDependents")
+  clinicCharts  ClinicPatient[]
+
+  @@index([phoneHash])
+  @@index([guardianProfileId])
+  @@map("patient_profiles")
+}
+
+model ClinicPatient {
+  id                        String    @id @default(cuid())
+  clinicId                  String
+  patientProfileId          String?
+  patientCode               String?
+  fullName                  String
+  email                     String?
+  phoneHash                 String?   @db.VarChar(128)
+  phoneEncrypted            String?
+  addressEncrypted          String?
+  emergencyContactEncrypted String?
+  dateOfBirth               DateTime? @db.Date
+  sex                       String?
+  bloodGroup                String?
+  allergies                 String[]  @default([])
+  chronicConditions         String[]  @default([])
+  pastSurgeries             String[]  @default([])
+  emailRxConsent            Boolean   @default(true)
+  dataDeletionRequestedAt   DateTime?
+  metadata                  Json?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+  deletedAt                 DateTime?
+
+  clinic         Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patientProfile PatientProfile?    @relation(fields: [patientProfileId], references: [id], onDelete: SetNull)
+  appointments   Appointment[]
+  encounters     Encounter[]
+  vitalRecords   VitalRecord[]
+  prescriptions  Prescription[]
+  documents      ClinicalDocument[]
+
+  @@unique([clinicId, patientProfileId])
+  @@index([clinicId, phoneHash])
+  @@index([clinicId, fullName])
+  @@map("clinic_patients")
+}
+
+// ---------------------------------------------------------------------------
+// Strict 1-Person-Per-Slot Appointments & Waiting Room Queue
+// ---------------------------------------------------------------------------
+
+model Appointment {
+  id                 String                      @id @default(cuid())
+  clinicId           String
+  doctorId           String
+  serviceId          String?
+  clinicPatientId    String
+  bookedByUserId     String?
+  bookingSource      BookingSource               @default(ONLINE_PAID)
+  status             AppointmentStatus           @default(HELD)
+  startsAt           DateTime                    @db.Timestamptz(6)
+  endsAt             DateTime                    @db.Timestamptz(6)
+  timeRange          Unsupported("tstzrange")?
+  holdExpiresAt      DateTime?                   @db.Timestamptz(6)
+  idempotencyKey     String                      @unique
+  queueDate          DateTime                    @db.Date
+  tokenNumber        Int?
+  tokenLabel         String?
+  queuePriority      Int                         @default(0)
+  cabinLabel         String?
+  bookingFeePaise    Int                         @default(0)
+  serviceFeePaise    Int                         @default(0)
+  feeWaivedReason    String?
+  checkedInAt        DateTime?                   @db.Timestamptz(6)
+  calledAt           DateTime?                   @db.Timestamptz(6)
+  completedAt        DateTime?                   @db.Timestamptz(6)
+  cancelledAt        DateTime?                   @db.Timestamptz(6)
+  cancellationReason String?
+  notes              String?
+  metadata           Json?
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor        DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  service       Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  clinicPatient ClinicPatient @relation(fields: [clinicPatientId], references: [id], onDelete: Restrict)
+  bookedByUser  User?         @relation("AppointmentBooker", fields: [bookedByUserId], references: [id], onDelete: SetNull)
+  payments      Payment[]
+  encounter     Encounter?
+
+  @@index([clinicId, queueDate, status])
+  @@index([doctorId, startsAt])
+  @@index([clinicPatientId, startsAt])
+  @@index([holdExpiresAt, status])
+  @@map("appointments")
+}
+
+// ---------------------------------------------------------------------------
+// Payments, Razorpay Route Transfers & Webhooks
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id                String        @id @default(cuid())
+  clinicId          String
+  appointmentId     String?
+  subscriptionId    String?
+  payerUserId       String?
+  kind              PaymentKind
+  status            PaymentStatus @default(CREATED)
+  amountPaise       Int
+  currency          String        @default("INR")
+  gateway           String        @default("razorpay")
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?       @unique
+  razorpaySignature String?
+  refundAmountPaise Int           @default(0)
+  razorpayRefundId  String?       @unique
+  paidAt            DateTime?     @db.Timestamptz(6)
+  metadata          Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  clinic       Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointment  Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  subscription ClinicSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  payerUser    User?               @relation(fields: [payerUserId], references: [id], onDelete: SetNull)
+  transfers    PaymentTransfer[]
+
+  @@index([clinicId, kind, status])
+  @@index([appointmentId])
+  @@map("payments")
+}
+
+model PaymentTransfer {
+  id                 String    @id @default(cuid())
+  paymentId          String
+  clinicId           String
+  payoutAccountId    String
+  razorpayTransferId String?   @unique
+  amountPaise        Int
+  status             String    @default("PENDING")
+  settledAt          DateTime? @db.Timestamptz(6)
+  metadata           Json?
+  createdAt          DateTime  @default(now())
+
+  payment       Payment             @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  clinic        Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  payoutAccount ClinicPayoutAccount @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
+
+  @@index([clinicId, status])
+  @@map("payment_transfers")
+}
+
+model WebhookEvent {
+  id              String    @id @default(cuid())
+  gateway         String
+  externalEventId String    @unique
+  eventType       String
+  payload         Json
+  status          String    @default("RECEIVED")
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([gateway, eventType, createdAt])
+  @@map("webhook_events")
+}
+
+// ---------------------------------------------------------------------------
+// Search Command Palette Sponsored Placements (Ad Slots)
+// ---------------------------------------------------------------------------
+
+model SponsoredPlacement {
+  id             String   @id @default(cuid())
+  clinicId       String
+  doctorId       String?
+  headline       String
+  subtitle       String?
+  badgeLabel     String   @default("Sponsored")
+  startsAt       DateTime @db.Timestamptz(6)
+  endsAt         DateTime @db.Timestamptz(6)
+  priorityWeight Int      @default(100)
+  budgetPaise    Int      @default(0)
+  isActive       Boolean  @default(true)
+  impressions    Int      @default(0)
+  clicks         Int      @default(0)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  clinic Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+
+  @@index([isActive, startsAt, endsAt, priorityWeight])
+  @@map("sponsored_placements")
+}
+
+// ---------------------------------------------------------------------------
+// Clinical EHR, Vitals, Prescriptions, Email Delivery & Compliance Logs
+// ---------------------------------------------------------------------------
+
+model Encounter {
+  id                 String    @id @default(cuid())
+  clinicId           String
+  appointmentId      String?   @unique
+  doctorId           String
+  clinicPatientId    String
+  chiefComplaint     String?
+  subjectiveNotesEnc String?
+  objectiveNotesEnc  String?
+  assessmentEnc      String?
+  planEnc            String?
+  icdCodes           String[]  @default([])
+  followUpDate       DateTime? @db.Date
+  completedAt        DateTime? @db.Timestamptz(6)
+  metadata           Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  clinic        Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointment   Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  doctor        DoctorProfile      @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  clinicPatient ClinicPatient      @relation(fields: [clinicPatientId], references: [id], onDelete: Restrict)
+  vitals        VitalRecord[]
+  prescriptions Prescription[]
+  documents     ClinicalDocument[]
+  voiceLogs     VoiceCommandLog[]
+
+  @@index([clinicId, clinicPatientId, createdAt])
+  @@index([doctorId, createdAt])
+  @@map("encounters")
+}
+
+model VitalRecord {
+  id               String   @id @default(cuid())
+  clinicId         String
+  clinicPatientId  String
+  encounterId      String?
+  recordedByUserId String
+  bpSystolic       Int?
+  bpDiastolic      Int?
+  pulseBpm         Int?
+  spo2Pct          Int?
+  tempCelsius      Float?
+  weightKg         Float?
+  heightCm         Float?
+  bloodSugarMgDl   Int?
+  recordedAt       DateTime @default(now()) @db.Timestamptz(6)
+  metadata         Json?
+
+  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinicPatient ClinicPatient @relation(fields: [clinicPatientId], references: [id], onDelete: Cascade)
+  encounter     Encounter?    @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  recordedBy    User          @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([clinicId, clinicPatientId, recordedAt])
+  @@map("vital_records")
+}
+
+model Prescription {
+  id            String    @id @default(cuid())
+  clinicId      String
+  encounterId   String
+  doctorId      String
+  clinicPatientId String
+  rxNumber      String
+  notes         String?
+  pdfStorageKey String?
+  signedAt      DateTime? @db.Timestamptz(6)
+  metadata      Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  clinic        Clinic                    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  encounter     Encounter                 @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  doctor        DoctorProfile             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  clinicPatient ClinicPatient             @relation(fields: [clinicPatientId], references: [id], onDelete: Restrict)
+  items         PrescriptionItem[]
+  dispatches    PrescriptionDispatchLog[]
+
+  @@unique([clinicId, rxNumber])
+  @@index([clinicPatientId, createdAt])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String  @id @default(cuid())
+  prescriptionId String
+  medicineName   String
+  dosage         String
+  previousDosage String?
+  frequency      String
+  timing         String?
+  durationDays   Int?
+  instructions   String?
+  sortOrder      Int     @default(0)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([prescriptionId, sortOrder])
+  @@map("prescription_items")
+}
+
+model PrescriptionDispatchLog {
+  id                String          @id @default(cuid())
+  clinicId          String
+  prescriptionId    String
+  channel           DispatchChannel
+  recipientEmail    String?
+  status            DispatchStatus  @default(PENDING)
+  providerMessageId String?
+  errorMessage      String?
+  sentAt            DateTime?       @db.Timestamptz(6)
+  createdAt         DateTime        @default(now())
+
+  clinic       Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, prescriptionId])
+  @@map("prescription_dispatch_logs")
+}
+
+model ClinicalDocument {
+  id               String   @id @default(cuid())
+  clinicId         String
+  clinicPatientId  String
+  encounterId      String?
+  uploadedByUserId String
+  title            String
+  category         String
+  storageKey       String
+  mimeType         String
+  sizeBytes        Int
+  metadata         Json?
+  createdAt        DateTime @default(now())
+
+  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinicPatient ClinicPatient @relation(fields: [clinicPatientId], references: [id], onDelete: Cascade)
+  encounter     Encounter?    @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  uploadedBy    User          @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([clinicId, clinicPatientId, createdAt])
+  @@map("clinical_documents")
+}
+
+model VoiceCommandLog {
+  id                 String               @id @default(cuid())
+  clinicId           String
+  doctorUserId       String
+  encounterId        String?
+  scope              VoiceScope
+  transcriptEnc      String
+  stagedAction       Json
+  executionStatus    VoiceExecutionStatus @default(STAGED)
+  allergyCheckPassed Boolean              @default(true)
+  undoneAt           DateTime?            @db.Timestamptz(6)
+  createdAt          DateTime             @default(now())
+
+  clinic    Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor    User       @relation(fields: [doctorUserId], references: [id], onDelete: Restrict)
+  encounter Encounter? @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, doctorUserId, createdAt])
+  @@map("voice_command_logs")
+}
+
+model DataExportJob {
+  id                String       @id @default(cuid())
+  clinicId          String
+  requestedByUserId String
+  format            ExportFormat @default(JSON_BUNDLE)
+  status            ExportStatus @default(PENDING)
+  storageKey        String?
+  expiresAt         DateTime?    @db.Timestamptz(6)
+  completedAt       DateTime?    @db.Timestamptz(6)
+  createdAt         DateTime     @default(now())
+
+  clinic      Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  requestedBy User   @relation(fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([clinicId, createdAt])
+  @@map("data_export_jobs")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  clinicId     String?
+  actorUserId  String?
+  action       String
+  resourceType String
+  resourceId   String?
+  ipHash       String?  @db.VarChar(128)
+  userAgent    String?
+  details      Json?
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  clinic Clinic? @relation(fields: [clinicId], references: [id], onDelete: SetNull)
+  actor  User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}

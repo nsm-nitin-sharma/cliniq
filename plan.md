@@ -60,7 +60,7 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 ### E. Non-Negotiable Founder Mandates (Security, DB Longevity & Performance)
 - **Zero-Rework Extensible Database**: Schema engineered upfront so future business growth (multi-branch clinics, Razorpay Route split payouts, sponsored search placements, patient family members, emailed Rx tracking, voice AI audit trails, lab attachments, and custom per-clinic settings via `metadata` JSONB) never forces destructive schema rewrites.
 - **Strict 1-Person-Per-Slot Lock**: PostgreSQL `tstzrange` + `btree_gist` `EXCLUDE USING gist` + atomic `HELD` lock + Razorpay idempotency guarantees it is physically impossible for 2 or more people to ever book the same or overlapping slot.
-- **Hardcore Security**: Zero secrets in `NEXT_PUBLIC_*` or git; fail-closed auth, strict server-side `clinicId` tenant scoping + RLS, encrypted PHI columns at rest, HttpOnly + `Secure` + `SameSite=Lax` cookies, strict Zod validation, rate limiting, CSRF/CSP/HSTS headers, and immutable `AuditLog` on every sensitive read/write/payment/slot-lock.
+- **Hardcore Security**: Zero secrets in `NEXT_PUBLIC_*` or git (`.env.local` gitignored and never inspected/printed/modified after user password entry); fail-closed auth, strict server-side `clinicId` tenant scoping + RLS, encrypted PHI columns at rest, HttpOnly + `Secure` + `SameSite=Lax` cookies, strict Zod validation, rate limiting, CSRF/CSP/HSTS headers, and immutable `AuditLog` on every sensitive read/write/payment/slot-lock.
 - **Lightning-Fast Buttery Performance**: Supabase PgBouncer transaction pooling, composite indexes across every hot query path (`clinicId`, `doctorId`, `timeRange`, `status`), edge/static asset caching, minimal round-trips, and smooth GPU-composited UI transitions under heavy parallel load.
 
 ---
@@ -68,7 +68,7 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 ## 4. Phased Implementation Roadmap
 
 - [x] **Phase 1: Bespoke Landing Page, Transparent Logo/PWA & Mascot ("Niko")** *(Implemented with `#F8F4ED` & `#225BFF` invariants, transparent [cliniq-logo.png](public/brand/cliniq-logo.png), Chrome PWA manifest & SW, Niko poses, and verified with Hallmark `sloplint`, ESLint, and Next.js build)*
-- [ ] **Phase 2: Supabase Schema (`btree_gist`), Google Auth, RBAC, PWA & Limited-Trial / Pro Entitlements**
+- [x] **Phase 2: Supabase Schema (`btree_gist`), Google Auth, RBAC, PWA & Limited-Trial / Pro Entitlements** *(Implemented zero-rework Prisma schema + SQL migration `0001_init_cliniq_core` with `btree_gist` 1-person-per-slot exclusion constraint, immutable `audit_logs` trigger, RLS across all 33 tables, AES-256-GCM PHI encryption + blind HMAC indexes, Auth.js v5 Google OAuth + Next 16 `proxy.ts`, RBAC DAL + `EntitlementGuard` + `/signin`, `/app`, `/onboarding`, `/dashboard`, `/staff`, `/bookings`, and verified live DB constraints)*
 - [ ] **Phase 3: Schedule Manager, Service Durations, Razorpay Direct (Route-Ready) & Global Doctor Search**
 - [ ] **Phase 4: Live Waiting Room TV (`/tv`), SSE Queue Engine & Staff Controls**
 - [ ] **Phase 5: Doctor Clinical Workspace, Full EHR, Vitals, Dosage History, Rx PDFs, Direct Patient Email Rx & Data Export Controls**
