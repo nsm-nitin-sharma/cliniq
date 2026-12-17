@@ -21,7 +21,7 @@
 Every tool, service, and library uses open-source or generous free-tier infrastructure:
 
 - **Frontend & PWA**: Next.js (App Router, TypeScript), Tailwind CSS, Motion, Three.js, Astryx + 21st.dev components. Doctor & Staff dashboards are **Chrome-installable PWAs** (`manifest.webmanifest` + Service Worker).
-- **Auth**: Auth.js (NextAuth v5) with **Continue with Google** (Google OAuth) + Email/OTP + RBAC (`SUPER_ADMIN`, `CLINIC_ADMIN`, `DOCTOR`, `RECEPTION_STAFF`, `PATIENT`).
+- **Auth**: Auth.js (NextAuth v5) with **Continue with Google** (with **Doctor / Clinic vs. Patient role selector** in the login modal & `/signin`, smart role-based post-login routing skipping any intermediate chooser, adaptive landing-page CTAs recognizing logged-in Patient / Doctor-no-plan / Active-clinic state, `/profile` full Patient Dashboard, plus Email/OTP) & RBAC (`SUPER_ADMIN`, `CLINIC_ADMIN`, `DOCTOR`, `RECEPTION_STAFF`, `PATIENT`).
 - **Database**: **Supabase (PostgreSQL)** using PgBouncer transaction pooler (`DATABASE_URL`) for high concurrency + direct URL (`DIRECT_URL`) for Prisma migrations, with Row-Level Security (RLS) and `btree_gist`.
 - **Realtime & Background Jobs**: Server-Sent Events (SSE) for live Waiting Room TV & queue updates; PostgreSQL/Upstash free-tier job scheduling for 7-minute payment hold expiry & reminders.
 - **Payments**: **Razorpay Direct** collecting a **fixed platform booking fee (e.g., ₹49–₹99, configured by platform owner)** into one central account at booking time (consultation balance settled at clinic), with `clinic_payout_accounts` and `payment_transfers` tables pre-built for **future Razorpay Route** split payouts.
@@ -37,13 +37,14 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 - Doctors configure **Services** with custom durations (e.g., 15m, 25m, 50m) and fees.
 - Doctors manage **Weekly Working Hours** (open/close/split shifts), **Buffer Times**, **Date Overrides / Leaves / Emergency Blocks**, and **7-day+ Advance Windows**.
 - **Global Doctor & Clinic Discovery**: Patients can search across Cliniq by doctor name, specialty, clinic name, or city/locality to view doctor profiles, **Google Reviews**, services, contact information, and live **7-day availability**, and book directly after Google Sign-In.
-- **Strict 1-Person-Per-Slot Lock & Booking Sources**: PostgreSQL `tstzrange` + `EXCLUDE USING gist (doctor_id WITH =, time_range WITH &&) WHERE (status IN ('HELD', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'))`. Supports `bookingSource`: `ONLINE_PAID` (Google Login + 7-min Razorpay hold), `WALK_IN`, and `FOLLOW_UP` (added directly by authenticated clinic staff/doctors under the exact same DB exclusion lock without requiring online Google login/fee), plus pre-built cancellation/refund columns.
+- **Strict 1-Person-Per-Slot Lock & Booking Sources**: PostgreSQL `tstzrange` + `EXCLUDE USING gist (doctor_id WITH =, time_range WITH &&) WHERE (status IN ('HELD', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'))`. Supports `bookingSource`: `ONLINE_PAID` (Google Login + 7-min Razorpay hold), `WALK_IN` (either patient **Scan-QR self-checkout** paying the fixed platform fee directly OR **1-tap Staff Desk Walk-In** atomically deducting the fixed fee from the clinic's **Prepaid Booking Wallet** — zero per-patient OTP checkout friction while guaranteeing 100% fee collection!), and `FOLLOW_UP`, plus pre-built cancellation/refund columns.
 - **Two-Phase Payment Hold**: Clicking Pay atomically creates a `HELD` lock for 7 minutes with a live countdown; verified Razorpay webhook transitions `HELD` → `CONFIRMED`. Expired holds auto-release.
 
 ### B. Live Queue & Waiting Room Display
 - **Waiting Room TV Screen (`/tv/<clinic-slug>`)**: High-contrast dark display updated in real time via SSE showing *Now Serving* (Token #, Cabin #, privacy toggle), *Up Next*, dynamic *Estimated Wait Time*, and *Doctor Status*.
 - **Patient Mobile Live Tracker**: Real-time queue position link for booked patients.
-- **Staff Queue Console**: Check-in, Call Next, Priority/Emergency Insert, No-Show, Reassign Room, Walk-in booking.
+- **Staff Queue Console**: Check-in, Call Next, **Drag-and-Drop Queue Reordering** (persisted atomically via `queueOrder` + `AuditLog`), Priority/Emergency Insert, No-Show, Reassign Room, and the **3-Path Walk-In Booking Model** (*Path 1*: 1-tap Prepaid Clinic Desk Wallet debit; *Path 2*: Patient Desk QR self-checkout `/walkin`; *Path 3*: Zero-balance fallback patient-pays QR hold).
+  - *UI Handoff Note for Future Staff Dashboard Build*: When designing `/staff` UI from scratch, connect: (a) Prepaid Wallet Credit Pill + 1-click Pack Top-Up drawer (`GET /api/clinic/wallet`, `POST /api/clinic/wallet/topup-intent`), (b) 1-Tap Walk-In Form (`POST /api/staff/queue`) falling back cleanly to the Patient-Pays QR sheet (`POST /api/staff/queue/qr-hold`) on `402 INSUFFICIENT_WALLET_CREDITS`, and (c) Smooth Drag-and-Drop Queue list wired to `useQueueReorder` + `PATCH /api/staff/queue/reorder`.
 
 ### C. Doctor Clinical Workspace & Full Patient EHR
 - **Patient Header**: Name, DOB/Age, Sex, Blood Group, Phone, Address, Emergency Contact, **Allergy Alert Banner**, Chronic Conditions, Past Surgeries.
@@ -60,15 +61,15 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 ### E. Non-Negotiable Founder Mandates (Security, DB Longevity & Performance)
 - **Zero-Rework Extensible Database**: Schema engineered upfront so future business growth (multi-branch clinics, Razorpay Route split payouts, sponsored search placements, patient family members, emailed Rx tracking, voice AI audit trails, lab attachments, and custom per-clinic settings via `metadata` JSONB) never forces destructive schema rewrites.
 - **Strict 1-Person-Per-Slot Lock**: PostgreSQL `tstzrange` + `btree_gist` `EXCLUDE USING gist` + atomic `HELD` lock + Razorpay idempotency guarantees it is physically impossible for 2 or more people to ever book the same or overlapping slot.
-- **Hardcore Security**: Zero secrets in `NEXT_PUBLIC_*` or git; fail-closed auth, strict server-side `clinicId` tenant scoping + RLS, encrypted PHI columns at rest, HttpOnly + `Secure` + `SameSite=Lax` cookies, strict Zod validation, rate limiting, CSRF/CSP/HSTS headers, and immutable `AuditLog` on every sensitive read/write/payment/slot-lock.
-- **Lightning-Fast Buttery Performance**: Supabase PgBouncer transaction pooling, composite indexes across every hot query path (`clinicId`, `doctorId`, `timeRange`, `status`), edge/static asset caching, minimal round-trips, and smooth GPU-composited UI transitions under heavy parallel load.
+- **Hardcore Security**: Zero secrets in `NEXT_PUBLIC_*` or git (`.env.local` gitignored and never inspected/printed/modified after user password entry); fail-closed auth, strict server-side `clinicId` tenant scoping + RLS, encrypted PHI columns at rest, HttpOnly + `Secure` + `SameSite=Lax` cookies, strict Zod validation, rate limiting, CSRF/CSP/HSTS headers, and immutable `AuditLog` on every sensitive read/write/payment/slot-lock.
+- **Lightning-Fast Buttery Performance**: Supabase PgBouncer transaction pooling, composite indexes across every hot query path (`clinicId`, `doctorId`, `timeRange`, `status`), global reusable **Bloom Filter + 32-Shard LRU Cache + Singleflight Coalescing + Negative Caching** (`src/lib/fast-lookup/`) for sub-millisecond search and uniqueness checks, edge/static asset caching, minimal round-trips, and smooth GPU-composited UI transitions under heavy parallel load.
 
 ---
 
 ## 4. Phased Implementation Roadmap
 
 - [x] **Phase 1: Bespoke Landing Page, Transparent Logo/PWA & Mascot ("Niko")** *(Implemented with `#F8F4ED` & `#225BFF` invariants, transparent [cliniq-logo.png](public/brand/cliniq-logo.png), Chrome PWA manifest & SW, Niko poses, and verified with Hallmark `sloplint`, ESLint, and Next.js build)*
-- [ ] **Phase 2: Supabase Schema (`btree_gist`), Google Auth, RBAC, PWA & Limited-Trial / Pro Entitlements**
+- [x] **Phase 2: Supabase Schema (`btree_gist`), Google Auth, RBAC, PWA & Limited-Trial / Pro Entitlements** *(Implemented zero-rework Prisma schema + SQL migration `0001_init_cliniq_core` with `btree_gist` 1-person-per-slot exclusion constraint, immutable `audit_logs` trigger, RLS across all 33 tables, AES-256-GCM PHI encryption + blind HMAC indexes, Auth.js v5 Google OAuth + Next 16 `proxy.ts`, RBAC DAL + `EntitlementGuard` + `/signin`, `/app`, `/onboarding`, `/dashboard`, `/staff`, `/bookings`, and verified live DB constraints)*
 - [ ] **Phase 3: Schedule Manager, Service Durations, Razorpay Direct (Route-Ready) & Global Doctor Search**
 - [ ] **Phase 4: Live Waiting Room TV (`/tv`), SSE Queue Engine & Staff Controls**
 - [ ] **Phase 5: Doctor Clinical Workspace, Full EHR, Vitals, Dosage History, Rx PDFs, Direct Patient Email Rx & Data Export Controls**

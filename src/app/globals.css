@@ -173,6 +173,23 @@ body {
   line-height: 1.5;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+img,
+picture,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 html {
@@ -254,11 +271,17 @@ html {
   cursor: not-allowed;
 }
 
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--cliniq-blue);
-  outline-offset: 3px;
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--cliniq-ink);
+  outline-offset: 2px;
 }
 
+input:focus,
+input:focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible,
 .cliniq-search-input:focus,
 .cliniq-search-input:focus-visible {
   outline: none;

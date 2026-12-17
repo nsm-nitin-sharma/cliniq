@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Moon, Search, Sun } from "lucide-react";
 import type { HeroMood } from "@/components/landing/HeroSection";
+import { useLandingViewer } from "@/components/landing/ViewerProvider";
 
 interface NavbarProps {
   onOpenDialog: (mode: "google" | "search" | "privacy" | "terms") => void;
@@ -225,18 +227,70 @@ function NavbarActions({
         )}
       </IconTooltipButton>
 
-      <button
-        type="button"
-        onClick={onOpenAuth}
-        className={`ml-1 h-[31px] px-4 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center cliniq-control ${
-          isDarkHeroSurface
-            ? "bg-[var(--cliniq-obsidian-cta)] text-[var(--cliniq-black)] hover:bg-white"
-            : "bg-pill text-pill-ink hover:opacity-90"
-        }`}
+      <Suspense
+        fallback={
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className={`ml-1 h-[31px] px-4 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center cliniq-control ${
+              isDarkHeroSurface
+                ? "bg-[var(--cliniq-obsidian-cta)] text-[var(--cliniq-black)] hover:bg-white"
+                : "bg-pill text-pill-ink hover:opacity-90"
+            }`}
+          >
+            Start free
+          </button>
+        }
       >
-        Start free
-      </button>
+        <NavbarPrimarySlot
+          isDarkHeroSurface={isDarkHeroSurface}
+          onOpenAuth={onOpenAuth}
+        />
+      </Suspense>
     </div>
+  );
+}
+
+function NavbarPrimarySlot({
+  isDarkHeroSurface,
+  onOpenAuth,
+}: {
+  isDarkHeroSurface: boolean;
+  onOpenAuth: () => void;
+}) {
+  const viewer = useLandingViewer();
+  const ctaClass = `ml-1 h-[31px] px-4 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center whitespace-nowrap cliniq-control ${
+    isDarkHeroSurface
+      ? "bg-[var(--cliniq-obsidian-cta)] text-[var(--cliniq-black)] hover:bg-white"
+      : "bg-pill text-pill-ink hover:opacity-90"
+  }`;
+
+  if (viewer.kind === "patient") {
+    return (
+      <Link href="/profile" className={ctaClass}>
+        Go to profile
+      </Link>
+    );
+  }
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <a href="#pricing" className={ctaClass}>
+        Choose plan
+      </a>
+    );
+  }
+  if (viewer.kind === "clinic_member") {
+    return (
+      <Link href={viewer.workspacePath} className={ctaClass}>
+        Dashboard
+      </Link>
+    );
+  }
+
+  return (
+    <button type="button" onClick={onOpenAuth} className={ctaClass}>
+      Start free
+    </button>
   );
 }
 

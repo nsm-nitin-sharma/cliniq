@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowRight, Search, Send, Check, Star } from "lucide-react";
+import { useLandingViewer } from "@/components/landing/ViewerProvider";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface AstryxBentoSectionProps {
-  onOpenDialog: (mode: "google" | "search") => void;
+  onOpenDialog: (
+    mode: "google" | "search",
+    authRole?: AuthRoleIntent
+  ) => void;
 }
 
 export function AstryxBentoSection({ onOpenDialog }: AstryxBentoSectionProps) {
@@ -134,13 +140,19 @@ export function AstryxBentoSection({ onOpenDialog }: AstryxBentoSectionProps) {
                 >
                   50 min slot
                 </a>
-                <button
-                  type="button"
-                  onClick={() => onOpenDialog("google")}
-                  className="h-9 rounded-full bg-pill text-pill-ink text-[13px] font-medium flex items-center justify-center cliniq-control"
+                <Suspense
+                  fallback={
+                    <button
+                      type="button"
+                      onClick={() => onOpenDialog("google", "patient")}
+                      className="h-9 rounded-full bg-pill text-pill-ink text-[13px] font-medium flex items-center justify-center cliniq-control"
+                    >
+                      Lock slot
+                    </button>
+                  }
                 >
-                  Lock slot
-                </button>
+                  <BentoPrimarySlot onOpenDialog={onOpenDialog} />
+                </Suspense>
               </div>
 
               <button
@@ -277,5 +289,49 @@ export function AstryxBentoSection({ onOpenDialog }: AstryxBentoSectionProps) {
         </div>
       </div>
     </section>
+  );
+}
+
+function BentoPrimarySlot({
+  onOpenDialog,
+}: {
+  onOpenDialog: (
+    mode: "google" | "search",
+    authRole?: AuthRoleIntent
+  ) => void;
+}) {
+  const viewer = useLandingViewer();
+  const btnClass =
+    "h-9 rounded-full bg-pill text-pill-ink text-[13px] font-medium flex items-center justify-center cliniq-control";
+
+  if (viewer.kind === "patient") {
+    return (
+      <Link href="/profile" className={btnClass}>
+        Go to profile
+      </Link>
+    );
+  }
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <a href="#pricing" className={btnClass}>
+        Choose a plan
+      </a>
+    );
+  }
+  if (viewer.kind === "clinic_member") {
+    return (
+      <Link href={viewer.workspacePath} className={btnClass}>
+        Dashboard
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDialog("google", "patient")}
+      className={btnClass}
+    >
+      Lock slot
+    </button>
   );
 }

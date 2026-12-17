@@ -2,82 +2,78 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { X, Search, Stethoscope, CornerDownLeft } from "lucide-react";
+import { signIn } from "next-auth/react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  X,
+  Search,
+  Stethoscope,
+  CornerDownLeft,
+  Loader2,
+  UserRound,
+} from "lucide-react";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface ClinicDialogProps {
   open: boolean;
-  mode: "google" | "search" | "privacy" | "terms";
+  mode: "google" | "staff" | "search" | "privacy" | "terms";
+  authRole: AuthRoleIntent;
+  onChangeAuthRole: (role: AuthRoleIntent) => void;
   onClose: () => void;
 }
 
-export interface SponsoredClinicAd {
+export interface SearchDoctorResult {
   id: string;
   name: string;
   specialty: string;
   clinic: string;
-  next: string;
+  clinicSlug: string | null;
+  doctorSlug: string | null;
+  badge: string | null;
 }
 
-// Clinics pay to appear featured at top when the search input is empty.
-// When empty (no active paid placements), the dialog shows "Type to search".
-const SPONSORED_CLINICS: SponsoredClinicAd[] = [];
-
-const SAMPLE_DOCTORS = [
-  {
-    name: "Dr. Arjun Rao, MD",
-    specialty: "Cardiology",
-    clinic: "Example Care Clinic, Bengaluru",
-    next: "Today, 10:30",
-  },
-  {
-    name: "Dr. Meera Iyer, MS",
-    specialty: "Orthopedics",
-    clinic: "Example Bone Clinic, Mumbai",
-    next: "Today, 11:45",
-  },
-  {
-    name: "Dr. Kavya Menon, MD",
-    specialty: "Dermatology",
-    clinic: "Skin & Allergy Clinic, Bengaluru",
-    next: "Tomorrow, 09:30",
-  },
-  {
-    name: "Dr. Rohan Deshmukh, MD",
-    specialty: "Pediatrics",
-    clinic: "Rainbow Family Care, Pune",
-    next: "Today, 16:30",
-  },
-  {
-    name: "Dr. Sneha Kulkarni, MBBS",
-    specialty: "General Medicine",
-    clinic: "Indiranagar Polyclinic, Bengaluru",
-    next: "Today, 17:15",
-  },
-  {
-    name: "Dr. Vikram Joshi, MS",
-    specialty: "ENT",
-    clinic: "ClearVoice Centre, Hyderabad",
-    next: "Tomorrow, 11:00",
-  },
-  {
-    name: "Dr. Ananya Nair, DM",
-    specialty: "Neurology",
-    clinic: "NeuroHealth Institute, Kochi",
-    next: "Fri, 10:15",
-  },
-  {
-    name: "Dr. Kabir Sharma, MDS",
-    specialty: "Dental Care",
-    clinic: "BrightSmile Clinic, New Delhi",
-    next: "Sat, 10:00",
-  },
-];
-
-export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
+export function ClinicDialog({
+  open,
+  mode,
+  authRole,
+  onChangeAuthRole,
+  onClose,
+}: ClinicDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchDoctorResult[]>([]);
+  const [searching, setSearching] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [authPending, setAuthPending] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!open || mode !== "search") return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(
+          `/api/search/doctors?q=${encodeURIComponent(query.trim())}`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          setResults(Array.isArray(json.results) ? json.results : []);
+        }
+      } catch {
+        // ignore abort errors during rapid typing
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, query.trim() ? 180 : 0);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [open, mode, query]);
 
   const closeAnimated = async () => {
     const dlg = dialogRef.current;
@@ -165,17 +161,8 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
     };
   });
 
-  const trimmed = query.trim().toLowerCase();
-  const filtered = trimmed
-    ? SAMPLE_DOCTORS.filter(
-        (d) =>
-          d.name.toLowerCase().includes(trimmed) ||
-          d.specialty.toLowerCase().includes(trimmed) ||
-          d.clinic.toLowerCase().includes(trimmed)
-      )
-    : [];
-
-  const activeItems = trimmed ? filtered : SPONSORED_CLINICS;
+  const trimmed = query.trim();
+  const activeItems = results;
 
   const selectAndGoToBooking = () => {
     closeAnimated();
@@ -229,11 +216,11 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
             />
           </div>
 
-          {/* Middle Panel: Empty ("Type to search" or Paid Sponsored Ads) / Filtered Results */}
+          {/* Middle Panel: Empty ("Type to search" or Paid Sponsored Ads) / Live Postgres Results */}
           {!trimmed ? (
-            SPONSORED_CLINICS.length > 0 ? (
+            activeItems.length > 0 ? (
               <div className="max-h-[340px] overflow-y-auto p-2 space-y-0.5">
-                {SPONSORED_CLINICS.map((ad, idx) => {
+                {activeItems.map((ad, idx) => {
                   const active = selectedIdx === idx;
                   return (
                     <button
@@ -255,13 +242,15 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                             {ad.name}
                           </div>
                           <div className="text-[12px] text-muted truncate">
-                            {ad.specialty} · {ad.clinic} · {ad.next}
+                            {ad.specialty} · {ad.clinic}
                           </div>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-bento-pill text-brand text-[10.5px] font-medium shrink-0">
-                        Sponsored
-                      </span>
+                      {ad.badge && (
+                        <span className="px-2 py-0.5 rounded-full bg-bento-pill text-brand text-[10.5px] font-medium shrink-0">
+                          {ad.badge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -273,7 +262,11 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                 </p>
               </div>
             )
-          ) : filtered.length === 0 ? (
+          ) : searching && activeItems.length === 0 ? (
+            <div className="h-[118px] flex items-center justify-center px-6">
+              <p className="text-[13px] text-muted">Searching...</p>
+            </div>
+          ) : activeItems.length === 0 ? (
             <div className="h-[118px] flex items-center justify-center px-6">
               <p className="text-[13px] text-muted">
                 No matching doctors or clinics found
@@ -281,30 +274,37 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
             </div>
           ) : (
             <div className="max-h-[340px] overflow-y-auto p-2 space-y-0.5">
-              {filtered.map((doc, idx) => {
+              {activeItems.map((doc, idx) => {
                 const active = selectedIdx === idx;
                 return (
                   <button
-                    key={doc.name}
+                    key={doc.id}
                     type="button"
                     onMouseEnter={() => setSelectedIdx(idx)}
                     onClick={selectAndGoToBooking}
-                    className={`w-full rounded-xl px-3 py-2.5 text-left flex items-center gap-3.5 transition-colors ${
+                    className={`w-full rounded-xl px-3 py-2.5 text-left flex items-center justify-between gap-3.5 transition-colors ${
                       active ? "bg-recessed" : "hover:bg-recessed/60"
                     }`}
                   >
-                    <Stethoscope
-                      className="h-4 w-4 text-muted shrink-0"
-                      strokeWidth={1.6}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-medium text-ink truncate">
-                        {doc.name}
-                      </div>
-                      <div className="text-[12px] text-muted truncate">
-                        {doc.specialty} · {doc.clinic} · {doc.next}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <Stethoscope
+                        className="h-4 w-4 text-muted shrink-0"
+                        strokeWidth={1.6}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-medium text-ink truncate">
+                          {doc.name}
+                        </div>
+                        <div className="text-[12px] text-muted truncate">
+                          {doc.specialty} · {doc.clinic}
+                        </div>
                       </div>
                     </div>
+                    {doc.badge && (
+                      <span className="text-[11.5px] font-medium text-muted shrink-0 tabular-nums">
+                        {doc.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -366,44 +366,199 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                   />
                 </h1>
                 <p className="text-[14px] text-muted">
-                  Start your 7-day free clinic trial or sign in as a doctor or
-                  staff member with Google.
+                  {authRole === "doctor"
+                    ? "Sign in with Google to choose a clinic plan or enter your doctor & staff workspace."
+                    : "Sign in with Google to search verified doctors, book slots, and manage your visits."}
+                </p>
+              </div>
+
+              {/* Role Selector Pill Switch (Doctor / Clinic vs Patient) */}
+              <div
+                role="radiogroup"
+                aria-label="Account role"
+                className="grid grid-cols-2 p-1 rounded-full bg-recessed border border-rule"
+              >
+                {(
+                  [
+                    {
+                      id: "doctor",
+                      label: "Doctor / Clinic",
+                      Icon: Stethoscope,
+                    },
+                    { id: "patient", label: "Patient", Icon: UserRound },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const selected = authRole === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onChangeAuthRole(id)}
+                      className={`relative h-9 rounded-full text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 ${
+                        selected ? "text-ink" : "text-muted hover:text-ink"
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="cliniq-dialog-role-pill"
+                          aria-hidden="true"
+                          transition={
+                            prefersReducedMotion
+                              ? { duration: 0.01 }
+                              : { type: "spring", stiffness: 520, damping: 36 }
+                          }
+                          className="absolute inset-0 rounded-full bg-card-elevated shadow-xs pointer-events-none"
+                        />
+                      )}
+                      <Icon
+                        className="h-3.5 w-3.5 relative z-10 shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                autoFocus
+                disabled={authPending}
+                aria-busy={authPending}
+                onClick={async () => {
+                  try {
+                    setAuthPending(true);
+                    setStatusMessage(null);
+                    await signIn("google", {
+                      redirectTo: `/auth/post-login?intent=${authRole}`,
+                    });
+                  } catch {
+                    setAuthPending(false);
+                    setStatusMessage(
+                      "Unable to reach Google sign-in right now. Please try again."
+                    );
+                  }
+                }}
+                className="w-full h-11 px-4 rounded-full bg-pill hover:opacity-90 disabled:opacity-65 flex items-center justify-center gap-3 text-[14px] font-medium text-pill-ink cliniq-control"
+              >
+                {authPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                )}
+                <span>
+                  {authPending
+                    ? "Connecting to Google..."
+                    : authRole === "doctor"
+                      ? "Continue with Google as Doctor"
+                      : "Continue with Google as Patient"}
+                </span>
+              </button>
+
+              {statusMessage && (
+                <p className="rounded-xl bg-recessed p-3 text-[13px] text-ink">
+                  {statusMessage}
+                </p>
+              )}
+            </>
+          ) : mode === "staff" ? (
+            <>
+              <div className="space-y-2.5 pr-8">
+                <h1
+                  id="cliniq-modal-heading"
+                  className="text-[22px] font-semibold text-ink flex items-center gap-2 leading-none"
+                >
+                  <span>Staff sign in to</span>
+                  <Image
+                    src="/brand/cliniq-wordmark.png"
+                    alt="Cliniq"
+                    width={716}
+                    height={185}
+                    className="h-[22px] w-auto object-contain inline-block translate-y-[2.5px]"
+                  />
+                </h1>
+                <p className="text-[14px] text-muted">
+                  Sign in with the Google email added by your doctor or clinic
+                  admin. Your clinic workspace will open automatically.
                 </p>
               </div>
 
               <button
                 type="button"
                 autoFocus
-                onClick={() =>
-                  setStatusMessage(
-                    "Clinic Google sign-in activates once your clinic workspace is connected."
-                  )
-                }
-                className="w-full h-11 px-4 rounded-full bg-pill hover:opacity-90 flex items-center justify-center gap-3 text-[14px] font-medium text-pill-ink cliniq-control"
+                disabled={authPending}
+                aria-busy={authPending}
+                onClick={async () => {
+                  try {
+                    setAuthPending(true);
+                    setStatusMessage(null);
+                    await signIn("google", {
+                      redirectTo: "/auth/post-login?intent=staff",
+                    });
+                  } catch {
+                    setAuthPending(false);
+                    setStatusMessage(
+                      "Unable to reach Google sign-in right now. Please try again."
+                    );
+                  }
+                }}
+                className="w-full h-11 px-4 rounded-full bg-pill hover:opacity-90 disabled:opacity-65 flex items-center justify-center gap-3 text-[14px] font-medium text-pill-ink cliniq-control"
               >
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                  />
-                </svg>
-                <span>Continue with Google</span>
+                {authPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                )}
+                <span>
+                  {authPending
+                    ? "Connecting to Google..."
+                    : "Continue with Google as Staff"}
+                </span>
               </button>
 
               {statusMessage && (
