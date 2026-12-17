@@ -2,16 +2,22 @@ import "server-only";
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { encryptPhi, hashPhone } from "@/lib/crypto";
+import { decryptPhi, encryptPhi, hashPhone } from "@/lib/crypto";
+import type { QueueItemDTO } from "@/lib/doctor-types";
 import { assertClinicEntitlement } from "@/lib/entitlements";
+import { invalidateClinicPatientIndex } from "@/lib/fast-lookup/patient-search";
 import { recordAuditLog } from "@/lib/security";
+import { publishClinicTvUpdate } from "@/lib/tv-pubsub";
+
+export type { QueueItemDTO };
 
 export class QueueEngineError extends Error {
   readonly code:
     | "INSUFFICIENT_WALLET_CREDITS"
     | "SLOT_CONFLICT"
     | "DOCTOR_NOT_IN_CLINIC"
-    | "INVALID_QUEUE_REORDER";
+    | "INVALID_QUEUE_REORDER"
+    | "QUEUE_ITEM_NOT_FOUND";
   readonly statusCode: number;
 
   constructor(
@@ -26,38 +32,39 @@ export class QueueEngineError extends Error {
   }
 }
 
-export interface QueueItemDTO {
-  id: string;
-  doctorId: string;
-  doctorName: string;
-  cabinLabel: string | null;
-  patientName: string;
-  tokenNumber: number | null;
-  tokenLabel: string | null;
-  queueOrder: number;
-  queuePriority: number;
-  status: string;
-  bookingSource: string;
-  feeSettlementMethod: string;
-  startsAt: string;
-  endsAt: string;
+function safePhoneLast4(enc: string | null): string | null {
+  if (!enc) return null;
+  try {
+    const raw = decryptPhi(enc);
+    return raw.length >= 4 ? raw.slice(-4) : raw;
+  } catch {
+    return null;
+  }
 }
 
 export async function getClinicQueue(
   clinicId: string,
-  queueDate: Date
+  queueDate: Date,
+  options?: { doctorId?: string; includeCompleted?: boolean }
 ): Promise<QueueItemDTO[]> {
+  const statuses = options?.includeCompleted
+    ? (["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED"] as const)
+    : (["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"] as const);
+
   const rows = await prisma.appointment.findMany({
     where: {
       clinicId,
       queueDate,
-      status: { in: ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"] },
+      ...(options?.doctorId ? { doctorId: options.doctorId } : {}),
+      status: { in: [...statuses] },
     },
     orderBy: [{ queueOrder: "asc" }, { startsAt: "asc" }],
     select: {
       id: true,
       doctorId: true,
       cabinLabel: true,
+      clinicPatientId: true,
+      serviceId: true,
       tokenNumber: true,
       tokenLabel: true,
       queueOrder: true,
@@ -67,8 +74,12 @@ export async function getClinicQueue(
       feeSettlementMethod: true,
       startsAt: true,
       endsAt: true,
+      notes: true,
       doctor: { select: { displayName: true } },
-      clinicPatient: { select: { fullName: true } },
+      service: { select: { name: true, durationMinutes: true } },
+      clinicPatient: {
+        select: { fullName: true, patientCode: true, phoneEncrypted: true },
+      },
     },
   });
 
@@ -77,7 +88,13 @@ export async function getClinicQueue(
     doctorId: r.doctorId,
     doctorName: r.doctor.displayName,
     cabinLabel: r.cabinLabel,
+    clinicPatientId: r.clinicPatientId,
     patientName: r.clinicPatient.fullName,
+    patientCode: r.clinicPatient.patientCode,
+    phoneLast4: safePhoneLast4(r.clinicPatient.phoneEncrypted),
+    serviceId: r.serviceId,
+    serviceName: r.service?.name ?? null,
+    durationMinutes: r.service?.durationMinutes ?? null,
     tokenNumber: r.tokenNumber,
     tokenLabel: r.tokenLabel,
     queueOrder: r.queueOrder,
@@ -87,6 +104,7 @@ export async function getClinicQueue(
     feeSettlementMethod: r.feeSettlementMethod,
     startsAt: r.startsAt.toISOString(),
     endsAt: r.endsAt.toISOString(),
+    notes: r.notes,
   }));
 }
 
@@ -252,6 +270,9 @@ export async function createWalkInWithWallet(params: {
       details: { tokenLabel: result.tokenLabel, feePaise: fee },
     });
 
+    invalidateClinicPatientIndex(params.clinicId);
+    void publishClinicTvUpdate(params.clinicId, queueDate);
+
     return result;
   } catch (err) {
     if (err instanceof QueueEngineError) throw err;
@@ -341,7 +362,185 @@ export async function reorderClinicQueue(params: {
     },
   });
 
+  void publishClinicTvUpdate(params.clinicId, params.queueDate);
+
   return getClinicQueue(params.clinicId, params.queueDate);
+}
+
+/**
+ * Transitions the doctor consultation stage (START, NEXT, PREVIOUS, COMPLETE),
+ * ensures an Encounter row exists for the active consultation, and fans out
+ * live Waiting Room TV updates immediately over SSE.
+ */
+export async function transitionDoctorQueue(params: {
+  clinicId: string;
+  actorUserId: string;
+  doctorId?: string | null;
+  queueDate: Date;
+  action: "START" | "NEXT" | "PREVIOUS" | "COMPLETE";
+  appointmentId?: string;
+}): Promise<{
+  activeAppointmentId: string | null;
+  activeEncounterId: string | null;
+  queue: QueueItemDTO[];
+  completedQueue: QueueItemDTO[];
+}> {
+  await assertClinicEntitlement(params.clinicId, { requireWrite: true });
+
+  const now = new Date();
+  let activeAppointmentId: string | null = null;
+  let activeEncounterId: string | null = null;
+
+  await prisma.$transaction(
+    async (tx) => {
+      const todayRows = await tx.appointment.findMany({
+        where: {
+          clinicId: params.clinicId,
+          queueDate: params.queueDate,
+          ...(params.doctorId ? { doctorId: params.doctorId } : {}),
+          status: {
+            in: ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED"],
+          },
+        },
+        orderBy: [{ queueOrder: "asc" }, { startsAt: "asc" }],
+        select: {
+          id: true,
+          doctorId: true,
+          clinicPatientId: true,
+          status: true,
+          completedAt: true,
+        },
+      });
+
+      const currentInConsult = todayRows.find(
+        (r) => r.status === "IN_CONSULTATION"
+      );
+      const waitingRows = todayRows.filter(
+        (r) => r.status === "CONFIRMED" || r.status === "CHECKED_IN"
+      );
+      const completedRows = todayRows.filter((r) => r.status === "COMPLETED");
+
+      let targetRow: (typeof todayRows)[number] | undefined;
+
+      if (params.action === "START") {
+        targetRow = params.appointmentId
+          ? todayRows.find((r) => r.id === params.appointmentId)
+          : waitingRows[0] ?? currentInConsult;
+
+        if (!targetRow) {
+          throw new QueueEngineError(
+            "QUEUE_ITEM_NOT_FOUND",
+            "No patient is currently waiting in the queue.",
+            404
+          );
+        }
+
+        if (currentInConsult && currentInConsult.id !== targetRow.id) {
+          await tx.appointment.update({
+            where: { id: currentInConsult.id },
+            data: { status: "CHECKED_IN" },
+          });
+        }
+      } else if (params.action === "NEXT") {
+        const toComplete = params.appointmentId
+          ? todayRows.find((r) => r.id === params.appointmentId)
+          : currentInConsult;
+
+        if (toComplete) {
+          await tx.appointment.update({
+            where: { id: toComplete.id },
+            data: { status: "COMPLETED", completedAt: now },
+          });
+          await tx.encounter.updateMany({
+            where: { appointmentId: toComplete.id, completedAt: null },
+            data: { completedAt: now },
+          });
+        }
+
+        targetRow = waitingRows.find((r) => r.id !== toComplete?.id);
+      } else if (params.action === "PREVIOUS") {
+        const lastCompleted = completedRows[completedRows.length - 1];
+        if (!lastCompleted) {
+          throw new QueueEngineError(
+            "QUEUE_ITEM_NOT_FOUND",
+            "No earlier completed consultation found for today.",
+            404
+          );
+        }
+        if (currentInConsult && currentInConsult.id !== lastCompleted.id) {
+          await tx.appointment.update({
+            where: { id: currentInConsult.id },
+            data: { status: "CHECKED_IN" },
+          });
+        }
+        targetRow = lastCompleted;
+      } else if (params.action === "COMPLETE") {
+        const toComplete = params.appointmentId
+          ? todayRows.find((r) => r.id === params.appointmentId)
+          : currentInConsult;
+        if (toComplete) {
+          await tx.appointment.update({
+            where: { id: toComplete.id },
+            data: { status: "COMPLETED", completedAt: now },
+          });
+          await tx.encounter.updateMany({
+            where: { appointmentId: toComplete.id, completedAt: null },
+            data: { completedAt: now },
+          });
+        }
+      }
+
+      if (targetRow) {
+        await tx.appointment.update({
+          where: { id: targetRow.id },
+          data: { status: "IN_CONSULTATION" },
+        });
+        activeAppointmentId = targetRow.id;
+
+        const existingEnc = await tx.encounter.findUnique({
+          where: { appointmentId: targetRow.id },
+          select: { id: true },
+        });
+        if (existingEnc) {
+          activeEncounterId = existingEnc.id;
+        } else {
+          const createdEnc = await tx.encounter.create({
+            data: {
+              clinicId: params.clinicId,
+              appointmentId: targetRow.id,
+              doctorId: targetRow.doctorId,
+              clinicPatientId: targetRow.clinicPatientId,
+            },
+            select: { id: true },
+          });
+          activeEncounterId = createdEnc.id;
+        }
+      }
+    },
+    { timeout: 15000 }
+  );
+
+  await recordAuditLog({
+    clinicId: params.clinicId,
+    actorUserId: params.actorUserId,
+    action: `QUEUE_CONSULT_${params.action}`,
+    resourceType: "Appointment",
+    resourceId: activeAppointmentId ?? params.appointmentId,
+    details: { queueDate: params.queueDate.toISOString().slice(0, 10) },
+  });
+
+  await publishClinicTvUpdate(params.clinicId, params.queueDate);
+
+  const allRows = await getClinicQueue(params.clinicId, params.queueDate, {
+    includeCompleted: true,
+  });
+
+  return {
+    activeAppointmentId,
+    activeEncounterId,
+    queue: allRows.filter((r) => r.status !== "COMPLETED"),
+    completedQueue: allRows.filter((r) => r.status === "COMPLETED"),
+  };
 }
 
 /**

@@ -1,50 +1,53 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { DoctorDashboardClient } from "@/components/doctor/DoctorDashboardClient";
+import { loadDoctorWorkspaceBootstrap } from "@/lib/doctor-bootstrap";
+import { getPatientEhrBundle } from "@/lib/doctor-ehr";
 import { AuthorizationError, requireClinicAccess } from "@/lib/rbac";
-import { PortalChrome } from "@/components/portal/PortalChrome";
 
-async function DashboardShell() {
+async function DoctorDashboardContent() {
   let actor;
   try {
     actor = await requireClinicAccess({ permission: "clinic:read" });
   } catch (err) {
-    if (err instanceof AuthorizationError) {
-      redirect(err.statusCode === 401 ? "/signin?callbackUrl=/dashboard" : "/app");
+    if (err instanceof AuthorizationError && err.statusCode === 401) {
+      redirect("/");
     }
-    throw err;
+    redirect("/onboarding");
   }
 
   if (actor.role === "RECEPTION_STAFF") {
     redirect("/staff");
   }
 
+  const workspace = await loadDoctorWorkspaceBootstrap(actor);
+  const currentInConsult = workspace.queue.find(
+    (q) => q.status === "IN_CONSULTATION"
+  );
+  const initialEhr = currentInConsult
+    ? await getPatientEhrBundle(actor.clinicId, currentInConsult.clinicPatientId)
+    : null;
+
   return (
-    <div className="min-h-screen bg-ivory flex flex-col">
-      <PortalChrome
-        clinicName={actor.clinicName}
-        roleLabel={actor.role === "CLINIC_ADMIN" ? "Clinic Admin" : "Doctor"}
-        userEmail={actor.email}
-      />
-      <main className="flex-1 max-w-[960px] w-full mx-auto px-4 sm:px-6 py-16">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-brand">
-          Doctor Workspace
-        </p>
-        <h1 className="cliniq-heading-face text-[28px] sm:text-[34px] font-bold text-ink mt-1">
-          {actor.clinicName}
-        </h1>
-        <p className="text-[14px] text-muted mt-2">
-          Your clinic workspace is connected. We will design the Doctor
-          Dashboard from scratch on your command.
-        </p>
-      </main>
-    </div>
+    <DoctorDashboardClient
+      initialWorkspace={workspace}
+      initialEhr={initialEhr}
+    />
   );
 }
 
-export default function DashboardPage() {
+export default function DoctorDashboardPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-ivory" />}>
-      <DashboardShell />
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-ivory flex items-center justify-center">
+          <div className="text-[13.5px] text-muted">
+            Preparing your consultation room…
+          </div>
+        </div>
+      }
+    >
+      <DoctorDashboardContent />
     </Suspense>
   );
 }
