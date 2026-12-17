@@ -162,7 +162,7 @@ export function OnboardingForm({
             value={clinicName}
             onChange={(e) => setClinicName(e.target.value)}
             placeholder="e.g. Indiranagar Care Clinic"
-            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
           />
         </div>
 
@@ -178,7 +178,7 @@ export function OnboardingForm({
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="Bengaluru"
-            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
           />
         </div>
 
@@ -193,7 +193,7 @@ export function OnboardingForm({
             value={stateName}
             onChange={(e) => setStateName(e.target.value)}
             placeholder="Karnataka"
-            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
           />
         </div>
 
@@ -210,7 +210,7 @@ export function OnboardingForm({
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="+91 98765 43210"
-            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand tabular-nums"
+            className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40 tabular-nums"
           />
         </div>
       </div>
@@ -227,7 +227,7 @@ export function OnboardingForm({
               value={doctorDisplayName}
               onChange={(e) => setDoctorDisplayName(e.target.value)}
               placeholder="Dr. Arjun Rao"
-              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
             />
           </div>
 
@@ -241,7 +241,7 @@ export function OnboardingForm({
               value={specialty}
               onChange={(e) => setSpecialty(e.target.value)}
               placeholder="Cardiology"
-              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
             />
           </div>
 
@@ -254,7 +254,7 @@ export function OnboardingForm({
               value={qualifications}
               onChange={(e) => setQualifications(e.target.value)}
               placeholder="MBBS, MD"
-              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
             />
           </div>
 
@@ -267,7 +267,7 @@ export function OnboardingForm({
               value={registrationNumber}
               onChange={(e) => setRegistrationNumber(e.target.value)}
               placeholder="KMC-84921"
-              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-brand"
+              className="w-full h-11 px-3.5 rounded-xl border border-rule bg-workbench text-[14px] text-ink placeholder:text-muted focus:outline-none focus:border-ink/40"
             />
           </div>
         </div>

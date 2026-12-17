@@ -28,7 +28,7 @@ function getServerSnapshot() {
   return false;
 }
 
-type DialogMode = "google" | "search" | "privacy" | "terms";
+type DialogMode = "google" | "staff" | "search" | "privacy" | "terms";
 
 export function HomeClient() {
   const [dialog, setDialog] = useState<{

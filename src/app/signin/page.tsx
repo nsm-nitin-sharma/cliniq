@@ -14,6 +14,12 @@ function sanitizeCallbackUrl(raw?: string | string[]): string {
 function mapAuthError(raw?: string | string[]): string | null {
   const code = Array.isArray(raw) ? raw[0] : raw;
   if (!code) return null;
+  if (code === "StaffNotAuthorized") {
+    return "Your Google email has not been added to any clinic staff yet. Ask your doctor or clinic admin to add your email first.";
+  }
+  if (code === "StaffSeatLimit") {
+    return "This clinic has reached its staff seat limit. Ask your clinic admin to upgrade or free a seat.";
+  }
   if (code === "AccessDenied") {
     return "Access denied. Check that your Google account is approved for this workspace.";
   }

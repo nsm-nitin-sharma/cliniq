@@ -9,7 +9,7 @@ import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface BannerAndFooterProps {
   onOpenDialog: (
-    mode: "google" | "search" | "privacy" | "terms",
+    mode: "google" | "staff" | "search" | "privacy" | "terms",
     authRole?: AuthRoleIntent
   ) => void;
   darkMode: boolean;
@@ -202,6 +202,13 @@ export function BannerAndFooter({
             >
               <FooterAuthSlot onOpenDialog={onOpenDialog} />
             </Suspense>
+            <button
+              type="button"
+              onClick={() => onOpenDialog("staff")}
+              className="hover:text-ink transition-colors cliniq-control"
+            >
+              Staff login
+            </button>
           </nav>
 
           <button
@@ -245,7 +252,7 @@ function BannerActionArea({
   onOpenDialog,
 }: {
   onOpenDialog: (
-    mode: "google" | "search" | "privacy" | "terms",
+    mode: "google" | "staff" | "search" | "privacy" | "terms",
     authRole?: AuthRoleIntent
   ) => void;
 }) {
@@ -330,7 +337,7 @@ function FooterAuthSlot({
   onOpenDialog,
 }: {
   onOpenDialog: (
-    mode: "google" | "search" | "privacy" | "terms",
+    mode: "google" | "staff" | "search" | "privacy" | "terms",
     authRole?: AuthRoleIntent
   ) => void;
 }) {
