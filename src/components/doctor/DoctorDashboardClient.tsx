@@ -10,7 +10,6 @@ import {
   ExternalLink,
   LogOut,
   Menu,
-  Mic,
   Monitor,
   Moon,
   PanelLeftClose,
@@ -36,7 +35,6 @@ import type {
   PatientEhrBundle,
   PrescriptionItemDTO,
   QueueItemDTO,
-  VoiceScopeMode,
   VoiceStagedActionPayload,
 } from "@/lib/doctor-types";
 
@@ -67,7 +65,6 @@ export function DoctorDashboardClient({
   const [section, setSection] = useState<DashboardSectionKey>("consult");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileVoiceOpen, setMobileVoiceOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
 
   const [queue, setQueue] = useState<QueueItemDTO[]>(initialWorkspace.queue);
@@ -92,8 +89,6 @@ export function DoctorDashboardClient({
       )
     : initialEhr?.encounters[0];
 
-  // Voice & Chart shared controlled state
-  const [voiceScope, setVoiceScope] = useState<VoiceScopeMode>("PATIENT");
   const [chiefComplaint, setChiefComplaint] = useState(
     () => initialEnc?.chiefComplaint ?? ""
   );
@@ -123,7 +118,7 @@ export function DoctorDashboardClient({
     };
   });
 
-  // In-memory prefetched EHR cache to make Next/Start swaps instant.
+  // Client EHR cache to prefetch queue[idx + 1] for instantaneous transitions.
   const ehrCacheRef = useRef<Map<string, PatientEhrBundle>>(new Map());
   useEffect(() => {
     if (initialEhr) {
@@ -131,7 +126,6 @@ export function DoctorDashboardClient({
     }
   }, [initialEhr]);
 
-  // Undo snapshots keyed by VoiceCommandLog id
   const undoSnapshotRef = useRef<
     Map<
       string,
@@ -151,7 +145,7 @@ export function DoctorDashboardClient({
     setToast(msg);
     window.setTimeout(() => {
       setToast((curr) => (curr === msg ? null : curr));
-    }, 3600);
+    }, 3400);
   }, []);
 
   useEffect(() => {
@@ -161,7 +155,7 @@ export function DoctorDashboardClient({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Keyboard shortcuts: `[` or `Cmd/Ctrl + B` toggles rail collapse.
+  // `[` or `Cmd/Ctrl + B` toggles rail collapse smoothly.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -183,7 +177,6 @@ export function DoctorDashboardClient({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Sync draft form fields cleanly when active patient EHR swaps.
   const hydrateDraftFromEhr = useCallback(
     (bundle: PatientEhrBundle | null, targetApptId: string | null) => {
       if (!bundle) {
@@ -232,11 +225,10 @@ export function DoctorDashboardClient({
     []
   );
 
-  // Prefetch next 2 waiting patients cleanly in background so clicking Next has 0ms lag.
+  // Silently prefetch next 2 waiting charts in background.
   useEffect(() => {
     const waiting = queue.filter((q) => q.id !== activeAppointmentId);
-    const toPrefetch = waiting.slice(0, 2);
-    for (const item of toPrefetch) {
+    for (const item of waiting.slice(0, 2)) {
       if (ehrCacheRef.current.has(item.clinicPatientId)) continue;
       void fetch(`/api/doctor/patients/${item.clinicPatientId}/ehr`)
         .then((res) => (res.ok ? res.json() : null))
@@ -249,16 +241,18 @@ export function DoctorDashboardClient({
     }
   }, [queue, activeAppointmentId]);
 
-  const toggleTheme = () => {
-    const next = !darkMode;
-    document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("cliniq-theme", next ? "dark" : "light");
-    } catch {
-      // ignore
-    }
-    setDarkMode(next);
-  };
+  const applyThemeMode = useCallback((mode?: "dark" | "light") => {
+    setDarkMode((curr) => {
+      const next = mode ? mode === "dark" : !curr;
+      document.documentElement.classList.toggle("dark", next);
+      try {
+        localStorage.setItem("cliniq-theme", next ? "dark" : "light");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const openPatientEhr = useCallback(
     async (clinicPatientId: string, apptId: string | null = null) => {
@@ -337,7 +331,7 @@ export function DoctorDashboardClient({
           ? `Now serving ${activeRow.patientName} · Waiting room TV synced`
           : action === "COMPLETE"
             ? "Consultation completed · TV updated"
-            : "Queue finished for now"
+            : "Queue finished cleanly"
       );
     },
     [hydrateDraftFromEhr, showToast, workspace.queueDate]
@@ -480,7 +474,7 @@ export function DoctorDashboardClient({
     }
     ehrCacheRef.current.set(json.ehr.patient.id, json.ehr);
     setActiveEhr(json.ehr);
-    showToast("Encrypted EHR notes & vitals saved.");
+    showToast("Encrypted EHR saved.");
   }, [
     activeAppointmentId,
     activeEhr,
@@ -534,7 +528,7 @@ export function DoctorDashboardClient({
         ehr?: PatientEhrBundle;
       };
       if (!res.ok || !json.ok) {
-        return { ok: false, error: json.error ?? "Failed to save Rx." };
+        return { ok: false, error: json.error ?? "Failed to sign Rx." };
       }
       if (json.ehr) {
         ehrCacheRef.current.set(json.ehr.patient.id, json.ehr);
@@ -566,10 +560,10 @@ export function DoctorDashboardClient({
         return;
       }
       if (json.queuedLocally && json.mailtoUrl) {
-        showToast("Rx logged & ready to send via your mail app.");
+        showToast("Rx logged — opening mail composer.");
         window.open(json.mailtoUrl, "_blank", "noopener,noreferrer");
       } else {
-        showToast("Prescription emailed directly to patient.");
+        showToast("Prescription emailed to patient.");
       }
     },
     [showToast]
@@ -598,22 +592,27 @@ export function DoctorDashboardClient({
         ehr?: PatientEhrBundle;
       };
       if (!res.ok || !json.ok || !json.ehr) {
-        showToast(json.error ?? "Unable to update patient profile.");
+        showToast(json.error ?? "Unable to update patient info.");
         return;
       }
       ehrCacheRef.current.set(json.ehr.patient.id, json.ehr);
       setActiveEhr(json.ehr);
-      showToast("Patient info encrypted and updated.");
+      showToast("Patient info encrypted and saved.");
     },
     [activeEhr, showToast]
   );
 
-  // Executes confirmed Voice Orb clinical & global commands with Undo audit log.
   const handleVoiceExecute = useCallback(
     async (action: VoiceStagedActionPayload, transcript: string) => {
       if (action.kind === "NAVIGATE_VIEW") {
         setSection(action.section);
         showToast(`Switched to ${action.section}`);
+        return { ok: true };
+      }
+
+      if (action.kind === "TOGGLE_THEME") {
+        applyThemeMode(action.mode);
+        showToast(action.summary);
         return { ok: true };
       }
 
@@ -631,7 +630,7 @@ export function DoctorDashboardClient({
         };
         const match = json.items?.[0];
         if (!match) {
-          showToast(`No patient found matching “${action.patientQuery}”`);
+          showToast(`No patient matched “${action.patientQuery}”`);
           return { ok: false };
         }
         await openPatientEhr(match.id);
@@ -746,7 +745,7 @@ export function DoctorDashboardClient({
           }
         }
       } catch {
-        // non-fatal audit log failure
+        // non-fatal log error
       }
 
       showToast(action.summary);
@@ -755,6 +754,7 @@ export function DoctorDashboardClient({
     [
       activeAppointmentId,
       activeEhr?.encounters,
+      applyThemeMode,
       assessment,
       chiefComplaint,
       followUpDate,
@@ -786,63 +786,156 @@ export function DoctorDashboardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logId, executionStatus: "UNDONE" }),
       }).catch(() => {});
-      showToast("Voice edit reverted cleanly.");
+      showToast("Voice change undone.");
     },
     [showToast]
   );
 
   const activeAppt = queue.find((q) => q.id === activeAppointmentId) ?? null;
-  const upNext = queue.filter((q) => q.id !== activeAppointmentId).slice(0, 3);
+  const upNext = queue.filter((q) => q.id !== activeAppointmentId).slice(0, 4);
+  const railWidthPx = sidebarCollapsed ? 68 : 236;
 
   return (
-    <div className="min-h-screen bg-ivory text-ink flex flex-col">
-      {/* Main 2-column / 3-zone Astryx Shell */}
-      <div className="flex-1 flex min-h-0">
-        {/* Desktop Collapsible Sidebar Rail */}
-        <aside
-          aria-label="Doctor workspace navigation"
-          className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-surface/90 backdrop-blur-xl transition-[width] duration-200 ease-out print:hidden ${
-            sidebarCollapsed ? "w-[68px]" : "w-[252px]"
-          }`}
-        >
-          <div className="h-14 px-3.5 flex items-center justify-between gap-2 border-b border-rule">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2.5 min-w-0"
-              title="Back to Cliniq home"
+    <div className="min-h-screen bg-ivory text-ink flex">
+      {/* Quiet Astryx Recessed Left Rail */}
+      <aside
+        aria-label="Doctor workspace navigation"
+        className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-recessed/55 backdrop-blur-xl sticky top-0 h-screen transition-[width] duration-200 ease-out print:hidden ${
+          sidebarCollapsed ? "w-[68px]" : "w-[236px]"
+        }`}
+      >
+        <div className="h-14 px-3.5 flex items-center justify-between gap-2 border-b border-rule">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 min-w-0"
+            title="Cliniq home"
+          >
+            <Image
+              src="/brand/cliniq-logo.png"
+              alt="Cliniq"
+              width={26}
+              height={26}
+              className="h-6.5 w-6.5 object-contain shrink-0"
+            />
+            {!sidebarCollapsed && (
+              <span className="text-[14px] font-semibold text-ink truncate">
+                {workspace.clinic.name}
+              </span>
+            )}
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title="Toggle sidebar ([)"
+            className="h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-surface inline-flex items-center justify-center shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        <nav className="flex-1 p-2.5 flex flex-col gap-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setSection(item.key)}
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`h-9 rounded-xl px-2.5 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? "bg-surface text-ink shadow-[0_1px_3px_rgba(15,17,21,0.06)] ring-1 ring-rule"
+                    : "text-muted hover:text-ink hover:bg-surface/60"
+                } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+              >
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${active ? "text-brand" : ""}`}
+                  strokeWidth={1.85}
+                />
+                {!sidebarCollapsed && (
+                  <span className="truncate">{item.label}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-2.5 border-t border-rule flex flex-col gap-2">
+          {!sidebarCollapsed && workspace.doctor && (
+            <div className="px-2.5 py-1.5">
+              <p className="text-[12.5px] font-semibold text-ink truncate">
+                {workspace.doctor.displayName}
+              </p>
+              <p className="text-[11px] text-muted truncate">
+                {workspace.doctor.specialty}
+                {workspace.doctor.cabinLabel
+                  ? ` · ${workspace.doctor.cabinLabel}`
+                  : ""}
+              </p>
+            </div>
+          )}
+
+          <div
+            className={`flex items-center gap-1.5 ${
+              sidebarCollapsed ? "flex-col" : "justify-between"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => applyThemeMode()}
+              aria-label="Toggle color theme"
+              className="h-8 w-8 rounded-lg bg-surface/80 hover:bg-surface border border-rule text-ink inline-flex items-center justify-center"
             >
-              <Image
-                src="/brand/cliniq-logo.png"
-                alt="Cliniq"
-                width={26}
-                height={26}
-                className="h-6.5 w-6.5 object-contain shrink-0"
-              />
-              {!sidebarCollapsed && (
-                <span className="text-[14px] font-semibold text-ink truncate">
-                  {workspace.clinic.name}
-                </span>
+              {darkMode ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
               )}
-            </Link>
+            </button>
 
             <button
               type="button"
-              onClick={() => setSidebarCollapsed((v) => !v)}
-              aria-label={
-                sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
-              }
-              title="Toggle sidebar ([)"
-              className="h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-recessed inline-flex items-center justify-center shrink-0"
+              onClick={() => signOut({ redirectTo: "/" })}
+              title="Sign out"
+              className={`h-8 rounded-lg bg-surface/80 hover:bg-surface border border-rule text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 ${
+                sidebarCollapsed ? "w-8 px-0" : "flex-1 px-3"
+              }`}
             >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
+              <LogOut className="h-3.5 w-3.5" />
+              {!sidebarCollapsed && <span>Sign out</span>}
             </button>
           </div>
+        </div>
+      </aside>
 
-          <nav className="flex-1 p-2.5 flex flex-col gap-1">
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex print:hidden">
+          <div
+            className="fixed inset-0 bg-black/35 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <nav className="relative z-10 w-[264px] bg-surface border-r border-rule h-full p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between pb-3 border-b border-rule">
+              <span className="font-semibold text-[15px] text-ink">
+                {workspace.clinic.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="h-8 w-8 rounded-lg bg-recessed inline-flex items-center justify-center"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = section === item.key;
@@ -850,449 +943,288 @@ export function DoctorDashboardClient({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setSection(item.key)}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  className={`h-9 rounded-xl px-2.5 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
-                    active
-                      ? "bg-ink text-surface"
-                      : "text-muted hover:text-ink hover:bg-recessed"
-                  } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+                  onClick={() => {
+                    setSection(item.key);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`h-10 rounded-xl px-3 flex items-center gap-3 text-[13.5px] font-medium ${
+                    active ? "bg-ink text-surface" : "text-ink hover:bg-recessed"
+                  }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-                  {!sidebarCollapsed && (
-                    <span className="truncate">{item.label}</span>
-                  )}
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
-          </nav>
-
-          {/* Doctor identity & theme footer inside rail */}
-          <div className="p-2.5 border-t border-rule flex flex-col gap-2">
-            {!sidebarCollapsed && workspace.doctor && (
-              <div className="px-2.5 py-2 rounded-xl bg-recessed/70">
-                <p className="text-[12.5px] font-semibold text-ink truncate">
-                  {workspace.doctor.displayName}
-                </p>
-                <p className="text-[11px] text-muted truncate">
-                  {workspace.doctor.specialty}
-                  {workspace.doctor.cabinLabel
-                    ? ` · ${workspace.doctor.cabinLabel}`
-                    : ""}
-                </p>
-              </div>
-            )}
-
-            <div
-              className={`flex items-center gap-1.5 ${
-                sidebarCollapsed ? "flex-col" : "justify-between"
-              }`}
-            >
+            <div className="mt-auto pt-3 border-t border-rule flex items-center justify-between">
               <button
                 type="button"
-                onClick={toggleTheme}
-                aria-label="Toggle color theme"
-                className="h-8 w-8 rounded-lg bg-recessed hover:bg-secondary-pill text-ink inline-flex items-center justify-center"
+                onClick={() => applyThemeMode()}
+                className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-2"
               >
                 {darkMode ? (
                   <Sun className="h-4 w-4" />
                 ) : (
                   <Moon className="h-4 w-4" />
                 )}
+                <span>{darkMode ? "Light" : "Dark"}</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => signOut({ redirectTo: "/" })}
-                title="Sign out"
-                className={`h-8 rounded-lg bg-recessed hover:bg-secondary-pill text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 ${
-                  sidebarCollapsed ? "w-8 px-0" : "flex-1 px-3"
-                }`}
+                className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-1.5"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                {!sidebarCollapsed && <span>Sign out</span>}
+                <span>Sign out</span>
               </button>
             </div>
-          </div>
-        </aside>
-
-        {/* Mobile Drawer Navigation */}
-        {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 md:hidden flex print:hidden">
-            <div
-              className="fixed inset-0 bg-black/35 backdrop-blur-xs"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            <nav className="relative z-10 w-[264px] bg-surface border-r border-rule h-full p-4 flex flex-col gap-2">
-              <div className="flex items-center justify-between pb-3 border-b border-rule">
-                <span className="font-semibold text-[15px] text-ink">
-                  {workspace.clinic.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="h-8 w-8 rounded-lg bg-recessed inline-flex items-center justify-center"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = section === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setSection(item.key);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`h-10 rounded-xl px-3 flex items-center gap-3 text-[13.5px] font-medium ${
-                      active
-                        ? "bg-ink text-surface"
-                        : "text-ink hover:bg-recessed"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-              <div className="mt-auto pt-3 border-t border-rule flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-2"
-                >
-                  {darkMode ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
-                  <span>{darkMode ? "Light" : "Dark"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => signOut({ redirectTo: "/" })}
-                  className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-1.5"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            </nav>
-          </div>
-        )}
-
-        {/* Right Main Area */}
-        <div className="flex-1 flex flex-col min-w-0">
-          {/* Top Compact Context Bar */}
-          <header className="h-14 border-b border-rule bg-surface/80 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 print:hidden">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open menu"
-                className="md:hidden h-9 w-9 rounded-xl bg-recessed inline-flex items-center justify-center text-ink"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <span className="text-[13.5px] font-semibold text-ink truncate">
-                {NAV_ITEMS.find((n) => n.key === section)?.label}
-              </span>
-              {activeAppt && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-medium">
-                  Active: {activeAppt.patientName}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {workspace.entitlements.planTier === "TRIAL" && (
-                <button
-                  type="button"
-                  onClick={() => setShowUpgradeBanner((v) => !v)}
-                  className="h-8 px-3 rounded-full bg-recessed hover:bg-secondary-pill text-[12px] font-medium text-ink inline-flex items-center gap-1.5 tabular-nums"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-brand" />
-                  <span>
-                    {workspace.entitlements.daysLeftInTrial}d trial ·{" "}
-                    {workspace.entitlements.trialBookingsUsed}/
-                    {workspace.entitlements.trialBookingQuota}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setMobileVoiceOpen((v) => !v)}
-                className="xl:hidden h-8 px-3 rounded-full bg-brand text-white text-[12px] font-medium inline-flex items-center gap-1.5"
-              >
-                <Mic className="h-3.5 w-3.5" />
-                <span>Voice AI</span>
-              </button>
-            </div>
-          </header>
-
-          {showUpgradeBanner && (
-            <div className="bg-ice border-b border-brand/25 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden">
-              <span className="text-ink">
-                <strong>Cliniq Pro</strong> unlocks live Niko Voice execution,
-                dedicated Waiting Room TV broadcasts, Direct Email Rx, and Full
-                Clinic Data Export.
-              </span>
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/#pricing"
-                  className="h-7 px-3 rounded-full bg-brand text-white text-[12px] font-medium inline-flex items-center"
-                >
-                  View Pro plans
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setShowUpgradeBanner(false)}
-                  className="text-muted hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Main Workspace + Sticky Voice Copilot Dock */}
-          <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_328px] gap-5 items-start">
-            <div className="min-w-0">
-              {section === "consult" && (
-                <ConsultationWorkspace
-                  clinicName={workspace.clinic.name}
-                  clinicSlug={workspace.clinic.slug}
-                  doctorName={
-                    workspace.doctor?.displayName ??
-                    workspace.actor.name ??
-                    "Doctor"
-                  }
-                  doctorCredentials={workspace.doctor?.qualifications ?? null}
-                  doctorRegNo={workspace.doctor?.registrationNumber ?? null}
-                  rxHeaderText={workspace.clinic.rxHeaderText}
-                  rxFooterText={workspace.clinic.rxFooterText}
-                  queue={queue}
-                  completedQueue={completedQueue}
-                  services={workspace.services}
-                  activeEhr={activeEhr}
-                  activeAppointmentId={activeAppointmentId}
-                  loadingEhr={loadingEhr}
-                  emailRxEntitled={
-                    workspace.entitlements.features.DIRECT_EMAIL_RX
-                  }
-                  tvEntitled={workspace.entitlements.features.WAITING_ROOM_TV}
-                  chiefComplaint={chiefComplaint}
-                  setChiefComplaint={setChiefComplaint}
-                  subjectiveNotes={subjectiveNotes}
-                  setSubjectiveNotes={setSubjectiveNotes}
-                  assessment={assessment}
-                  setAssessment={setAssessment}
-                  planNotes={planNotes}
-                  setPlanNotes={setPlanNotes}
-                  followUpDate={followUpDate}
-                  setFollowUpDate={setFollowUpDate}
-                  rxDraftItems={rxDraftItems}
-                  setRxDraftItems={setRxDraftItems}
-                  vitalsDraft={vitalsDraft}
-                  setVitalsDraft={setVitalsDraft}
-                  onQueueAction={handleQueueAction}
-                  onQuickCreatePatient={handleQuickCreatePatient}
-                  onQueueWalkIn={handleQueueWalkIn}
-                  onSaveChart={handleSaveChart}
-                  onSavePrescription={handleSavePrescription}
-                  onEmailPrescription={handleEmailPrescription}
-                  onUpdatePatientMeta={handleUpdatePatientMeta}
-                  onUpgradeRequest={() => setShowUpgradeBanner(true)}
-                />
-              )}
-
-              {section === "patients" && (
-                <PatientsDirectoryView
-                  onOpenPatientEhr={(id) => void openPatientEhr(id, null)}
-                  onRegisterNewPatient={handleQuickCreatePatient}
-                />
-              )}
-
-              {section === "schedule" && (
-                <ScheduleServicesView
-                  workspace={workspace}
-                  onWorkspaceUpdate={(partial) =>
-                    setWorkspace((prev) => ({ ...prev, ...partial }))
-                  }
-                />
-              )}
-
-              {section === "team" && (
-                <TeamManagementView
-                  team={workspace.team}
-                  invitations={workspace.invitations}
-                  entitlements={workspace.entitlements}
-                  isAdmin={workspace.actor.role === "CLINIC_ADMIN"}
-                />
-              )}
-
-              {section === "wallet" && (
-                <WalletPlanExportView
-                  wallet={workspace.wallet}
-                  entitlements={workspace.entitlements}
-                  isAdmin={workspace.actor.role === "CLINIC_ADMIN"}
-                  onUpgradePro={() => setShowUpgradeBanner(true)}
-                />
-              )}
-
-              {section === "tv" && (
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-                        Waiting room TV feed
-                      </h1>
-                      <p className="text-[13.5px] text-muted mt-0.5">
-                        Updates instantly whenever you tap Start, Next, or
-                        Previous. Patients see names per your privacy setting.
-                      </p>
-                    </div>
-                    <a
-                      href={`/tv/${workspace.clinic.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
-                    >
-                      <span>Open TV screen</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
-
-                  {/* Embedded TV Board Preview */}
-                  <div className="rounded-3xl bg-[#0C0F16] text-white p-6 sm:p-8 flex flex-col gap-6 border border-white/10">
-                    <div className="flex items-center justify-between text-[13px] text-white/65">
-                      <span>{workspace.clinic.name} · Reception screen</span>
-                      <span>
-                        {workspace.entitlements.features.WAITING_ROOM_TV
-                          ? "Live stream active"
-                          : "Preview · Pro unlocks standalone TV"}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                      <div className="rounded-2xl bg-white/5 border border-white/10 p-5">
-                        <p className="text-[12px] text-[#7DA2FF] font-medium">
-                          Now serving
-                        </p>
-                        <p className="text-[32px] font-semibold tracking-tight mt-2">
-                          {activeAppt?.patientName ?? "Ready for next patient"}
-                        </p>
-                        <p className="text-[13.5px] text-white/70 mt-1 tabular-nums">
-                          {activeAppt
-                            ? `${activeAppt.tokenLabel ?? ""} · ${activeAppt.cabinLabel ?? "Consult Room 1"}`
-                            : "Waiting room clear"}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-col gap-2">
-                        <p className="text-[12px] text-white/60 font-medium">
-                          Up next ({upNext.length})
-                        </p>
-                        {upNext.length === 0 ? (
-                          <p className="text-[13.5px] text-white/50">
-                            No waiting patients queued.
-                          </p>
-                        ) : (
-                          upNext.map((item, idx) => (
-                            <div
-                              key={item.id}
-                              className="rounded-xl bg-white/5 border border-white/10 px-4 py-2.5 flex items-center justify-between"
-                            >
-                              <span className="font-medium text-[15px]">
-                                {item.patientName}
-                              </span>
-                              <span className="text-[12px] text-white/65 tabular-nums">
-                                #{idx + 1} · {item.tokenLabel ?? ""}
-                              </span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Right Sticky Dock: Sculptural Voice Orb + Queue Pulse */}
-            <aside className="hidden xl:flex flex-col gap-3.5 sticky top-[76px] print:hidden">
-              <VoiceOrb
-                scope={voiceScope}
-                onScopeChange={setVoiceScope}
-                activePatientName={activeEhr?.patient.fullName ?? null}
-                patientAllergies={activeEhr?.patient.allergies ?? []}
-                activeMedications={activeEhr?.activeMedications ?? []}
-                voiceEntitled={workspace.entitlements.features.VOICE_AI_NIKO}
-                onUpgradeRequest={() => setShowUpgradeBanner(true)}
-                onExecuteAction={handleVoiceExecute}
-                onUndoLast={handleUndoVoice}
-              />
-
-              {/* Compact TV & Queue Pulse Card */}
-              <div className="rounded-2xl border border-rule bg-surface p-3.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12.5px] font-semibold text-ink">
-                    Lobby TV feed
-                  </span>
-                  <span className="text-[11px] font-medium text-brand tabular-nums">
-                    {queue.length} active
-                  </span>
-                </div>
-                <p className="text-[12.5px] text-muted truncate">
-                  Now:{" "}
-                  <strong className="text-ink font-medium">
-                    {activeAppt?.patientName ?? "Room idle"}
-                  </strong>
-                </p>
-                {upNext[0] && (
-                  <p className="text-[12px] text-muted truncate">
-                    Next: {upNext[0].patientName}
-                  </p>
-                )}
-              </div>
-            </aside>
-          </main>
-        </div>
-      </div>
-
-      {/* Mobile / Tablet Floating Voice Sheet */}
-      {mobileVoiceOpen && (
-        <div className="fixed inset-0 z-50 xl:hidden flex items-end sm:items-center justify-center p-3 print:hidden">
-          <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => setMobileVoiceOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-[420px]">
-            <VoiceOrb
-              scope={voiceScope}
-              onScopeChange={setVoiceScope}
-              activePatientName={activeEhr?.patient.fullName ?? null}
-              patientAllergies={activeEhr?.patient.allergies ?? []}
-              activeMedications={activeEhr?.activeMedications ?? []}
-              voiceEntitled={workspace.entitlements.features.VOICE_AI_NIKO}
-              onUpgradeRequest={() => setShowUpgradeBanner(true)}
-              onExecuteAction={handleVoiceExecute}
-              onUndoLast={handleUndoVoice}
-            />
-          </div>
+          </nav>
         </div>
       )}
 
-      {/* Subtle Apple-style Non-blocking Status Toast */}
+      {/* Main Content Stage — Full Fluid Width */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-14 border-b border-rule bg-ivory/85 backdrop-blur-xl px-5 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-20 print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="md:hidden h-9 w-9 rounded-xl bg-surface border border-rule inline-flex items-center justify-center text-ink"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <span className="text-[13.5px] font-semibold text-ink truncate">
+              {NAV_ITEMS.find((n) => n.key === section)?.label}
+            </span>
+            {activeAppt && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-medium">
+                {activeAppt.tokenLabel ?? "Active"} · {activeAppt.patientName}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {workspace.entitlements.planTier === "TRIAL" && (
+              <button
+                type="button"
+                onClick={() => setShowUpgradeBanner((v) => !v)}
+                className="h-8 px-3 rounded-full bg-surface border border-rule hover:border-brand/40 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 tabular-nums"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-brand" />
+                <span>
+                  {workspace.entitlements.daysLeftInTrial}d trial ·{" "}
+                  {workspace.entitlements.trialBookingsUsed}/
+                  {workspace.entitlements.trialBookingQuota}
+                </span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {showUpgradeBanner && (
+          <div className="bg-ice border-b border-brand/25 px-5 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden">
+            <span className="text-ink">
+              <strong>Cliniq Pro</strong> unlocks live Niko Voice execution,
+              Waiting Room TV streams, Direct Email Rx, and Full Clinic Export.
+            </span>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/#pricing"
+                className="h-7 px-3.5 rounded-full bg-brand text-white text-[12px] font-medium inline-flex items-center"
+              >
+                View Pro plans
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowUpgradeBanner(false)}
+                className="text-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 pt-6 pb-32">
+          {section === "consult" && (
+            <ConsultationWorkspace
+              clinicName={workspace.clinic.name}
+              clinicSlug={workspace.clinic.slug}
+              doctorName={
+                workspace.doctor?.displayName ??
+                workspace.actor.name ??
+                "Doctor"
+              }
+              doctorCredentials={workspace.doctor?.qualifications ?? null}
+              doctorRegNo={workspace.doctor?.registrationNumber ?? null}
+              rxHeaderText={workspace.clinic.rxHeaderText}
+              rxFooterText={workspace.clinic.rxFooterText}
+              queue={queue}
+              completedQueue={completedQueue}
+              services={workspace.services}
+              activeEhr={activeEhr}
+              activeAppointmentId={activeAppointmentId}
+              loadingEhr={loadingEhr}
+              emailRxEntitled={workspace.entitlements.features.DIRECT_EMAIL_RX}
+              tvEntitled={workspace.entitlements.features.WAITING_ROOM_TV}
+              chiefComplaint={chiefComplaint}
+              setChiefComplaint={setChiefComplaint}
+              subjectiveNotes={subjectiveNotes}
+              setSubjectiveNotes={setSubjectiveNotes}
+              assessment={assessment}
+              setAssessment={setAssessment}
+              planNotes={planNotes}
+              setPlanNotes={setPlanNotes}
+              followUpDate={followUpDate}
+              setFollowUpDate={setFollowUpDate}
+              rxDraftItems={rxDraftItems}
+              setRxDraftItems={setRxDraftItems}
+              vitalsDraft={vitalsDraft}
+              setVitalsDraft={setVitalsDraft}
+              onQueueAction={handleQueueAction}
+              onQuickCreatePatient={handleQuickCreatePatient}
+              onQueueWalkIn={handleQueueWalkIn}
+              onSaveChart={handleSaveChart}
+              onSavePrescription={handleSavePrescription}
+              onEmailPrescription={handleEmailPrescription}
+              onUpdatePatientMeta={handleUpdatePatientMeta}
+              onUpgradeRequest={() => setShowUpgradeBanner(true)}
+            />
+          )}
+
+          {section === "patients" && (
+            <PatientsDirectoryView
+              onOpenPatientEhr={(id) => void openPatientEhr(id, null)}
+              onRegisterNewPatient={handleQuickCreatePatient}
+            />
+          )}
+
+          {section === "schedule" && (
+            <ScheduleServicesView
+              workspace={workspace}
+              onWorkspaceUpdate={(partial) =>
+                setWorkspace((prev) => ({ ...prev, ...partial }))
+              }
+            />
+          )}
+
+          {section === "team" && (
+            <TeamManagementView
+              team={workspace.team}
+              invitations={workspace.invitations}
+              entitlements={workspace.entitlements}
+              isAdmin={workspace.actor.role === "CLINIC_ADMIN"}
+            />
+          )}
+
+          {section === "wallet" && (
+            <WalletPlanExportView
+              wallet={workspace.wallet}
+              entitlements={workspace.entitlements}
+              isAdmin={workspace.actor.role === "CLINIC_ADMIN"}
+              onUpgradePro={() => setShowUpgradeBanner(true)}
+            />
+          )}
+
+          {section === "tv" && (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-rule pb-4">
+                <div>
+                  <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+                    Waiting room TV feed
+                  </h1>
+                  <p className="text-[13.5px] text-muted mt-0.5">
+                    Real-time stream synchronized with every Start, Next, and
+                    Previous click.
+                  </p>
+                </div>
+                <a
+                  href={`/tv/${workspace.clinic.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <span>Open display</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="rounded-3xl bg-[#0C0F16] text-white p-7 sm:p-10 flex flex-col gap-7 border border-white/10">
+                <div className="flex items-center justify-between text-[13px] text-white/65">
+                  <span>{workspace.clinic.name} · Reception screen</span>
+                  <span>
+                    {workspace.entitlements.features.WAITING_ROOM_TV
+                      ? "Live SSE stream active"
+                      : "Preview · Pro unlocks standalone TV"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                  <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-6">
+                    <p className="text-[12px] text-[#7DA2FF] font-medium">
+                      Now serving
+                    </p>
+                    <p className="text-[34px] font-semibold tracking-tight mt-2">
+                      {activeAppt?.patientName ?? "Ready for next patient"}
+                    </p>
+                    <p className="text-[14px] text-white/70 mt-1.5 tabular-nums">
+                      {activeAppt
+                        ? `${activeAppt.tokenLabel ?? ""} · ${activeAppt.cabinLabel ?? "Consult Room 1"}`
+                        : "Waiting room clear"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5">
+                    <p className="text-[12px] text-white/60 font-medium">
+                      Up next ({upNext.length})
+                    </p>
+                    {upNext.length === 0 ? (
+                      <p className="text-[13.5px] text-white/45">
+                        No upcoming patients queued.
+                      </p>
+                    ) : (
+                      upNext.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="rounded-xl bg-white/[0.04] border border-white/10 px-4 py-3 flex items-center justify-between"
+                        >
+                          <span className="font-medium text-[15px]">
+                            {item.patientName}
+                          </span>
+                          <span className="text-[12px] text-white/65 tabular-nums">
+                            #{idx + 1} · {item.tokenLabel ?? ""}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Bottom-Center Floating 3D Volumetric Voice Orb Dock */}
+      <VoiceOrb
+        currentSection={section}
+        activePatientName={activeEhr?.patient.fullName ?? null}
+        patientAllergies={activeEhr?.patient.allergies ?? []}
+        activeMedications={activeEhr?.activeMedications ?? []}
+        voiceEntitled={workspace.entitlements.features.VOICE_AI_NIKO}
+        sidebarOffsetPx={railWidthPx}
+        onUpgradeRequest={() => setShowUpgradeBanner(true)}
+        onExecuteAction={handleVoiceExecute}
+        onUndoLast={handleUndoVoice}
+      />
+
+      {/* Quiet Toast Feedback */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-ink text-surface text-[13px] font-medium shadow-lg print:hidden"
+          className="fixed top-16 right-5 z-50 px-4 py-2 rounded-full bg-ink text-surface text-[12.5px] font-medium shadow-lg print:hidden"
         >
           {toast}
         </div>

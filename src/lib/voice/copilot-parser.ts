@@ -1,4 +1,5 @@
 import type {
+  DashboardSectionKey,
   ParsedVoiceCommand,
   PrescriptionItemDTO,
   VoiceScopeMode,
@@ -49,7 +50,8 @@ export function stripWakeWordPrefix(transcript: string): {
   remainder: string;
 } {
   const trimmed = transcript.trim();
-  const wakeRegex = /^(?:hello|hey|only|hi|ok|okay)?\s*,?\s*n[ie]k[oa]\b[\s,:-]*/i;
+  const wakeRegex =
+    /^(?:hello|hey|only|hi|ok|okay)?\s*,?\s*n[ie]k[oa]\b[\s,:-]*/i;
   const match = trimmed.match(wakeRegex);
   if (!match) {
     return { wakeTriggered: false, remainder: trimmed };
@@ -62,7 +64,8 @@ export function stripWakeWordPrefix(transcript: string): {
 
 export function parseClinicalVoiceCommand(params: {
   transcript: string;
-  preferredScope: VoiceScopeMode;
+  currentSection?: DashboardSectionKey;
+  preferredScope?: VoiceScopeMode;
   activePatientName?: string | null;
   patientAllergies?: string[];
   activeMedications?: PrescriptionItemDTO[];
@@ -72,39 +75,47 @@ export function parseClinicalVoiceCommand(params: {
   const lower = text.toLowerCase();
   const allergies = params.patientAllergies ?? [];
   const meds = params.activeMedications ?? [];
+  const section = params.currentSection ?? "consult";
+  const inPatientChart =
+    section === "consult" && Boolean(params.activePatientName);
+  const defaultScope: VoiceScopeMode = inPatientChart
+    ? "PATIENT"
+    : params.preferredScope ?? "GLOBAL";
 
   if (!text) {
     return {
       matched: false,
       transcript: params.transcript,
-      scope: params.preferredScope,
+      scope: defaultScope,
       confidence: 0,
       allergyConflict: null,
       action: null,
-      hint: "Speak a clinical instruction or navigation request.",
+      hint: inPatientChart
+        ? `Ready for ${params.activePatientName} or a clinic command.`
+        : "Say a screen, queue step, or patient name.",
     };
   }
 
-  // 1. Cancel command always wins
+  // 1. Cancel command always wins immediately.
   if (/^(?:cancel|stop|abort|never\s*mind|close\s+voice)$/i.test(lower)) {
     return {
       matched: true,
       transcript: text,
-      scope: params.preferredScope,
+      scope: defaultScope,
       confidence: 1,
       allergyConflict: null,
       action: {
         kind: "CANCEL_VOICE",
-        scope: params.preferredScope,
+        scope: defaultScope,
         summary: "Cancel voice command and return to idle.",
       },
       hint: "Canceled cleanly.",
     };
   }
 
-  // 2. Global Queue transitions
+  // 2. Global Clinic Commands (recognized seamlessly even while in consult!)
   if (
-    /\b(?:next\s+patient|call\s+next|move\s+next|advance\s+queue)\b/i.test(
+    /\b(?:next\s+patient|call\s+next|move\s+(?:to\s+)?next|advance\s+queue)\b/i.test(
       lower
     )
   ) {
@@ -112,15 +123,16 @@ export function parseClinicalVoiceCommand(params: {
       matched: true,
       transcript: text,
       scope: "GLOBAL",
-      confidence: 0.96,
+      confidence: 0.97,
       allergyConflict: null,
       action: {
         kind: "QUEUE_ACTION",
         scope: "GLOBAL",
         action: "NEXT",
-        summary: "Complete current consultation and advance to the next patient.",
+        summary:
+          "Complete active consultation and advance to the next queued patient.",
       },
-      hint: "Queue action: Next patient",
+      hint: "Clinic queue: Next patient",
     };
   }
 
@@ -139,14 +151,15 @@ export function parseClinicalVoiceCommand(params: {
         kind: "QUEUE_ACTION",
         scope: "GLOBAL",
         action: "PREVIOUS",
-        summary: "Pause current chart and reopen previous completed consultation.",
+        summary:
+          "Pause current chart and reopen the previous completed consultation.",
       },
-      hint: "Queue action: Previous patient",
+      hint: "Clinic queue: Previous patient",
     };
   }
 
   if (
-    /\b(?:start\s+(?:consultation|queue|first|consult)|begin\s+queue)\b/i.test(
+    /\b(?:start\s+(?:consultation|queue|first|consult)|begin\s+queue|call\s+first\s+patient)\b/i.test(
       lower
     )
   ) {
@@ -160,9 +173,9 @@ export function parseClinicalVoiceCommand(params: {
         kind: "QUEUE_ACTION",
         scope: "GLOBAL",
         action: "START",
-        summary: "Start consultation with the next waiting patient.",
+        summary: "Start consultation with the first patient in waiting queue.",
       },
-      hint: "Queue action: Start consultation",
+      hint: "Clinic queue: Start consultation",
     };
   }
 
@@ -181,19 +194,40 @@ export function parseClinicalVoiceCommand(params: {
         kind: "QUEUE_ACTION",
         scope: "GLOBAL",
         action: "COMPLETE",
-        summary: "Mark current patient consultation completed.",
+        summary: "Mark active consultation completed and update Waiting Room TV.",
       },
-      hint: "Queue action: Complete visit",
+      hint: "Clinic queue: Complete visit",
     };
   }
 
-  // 3. Global Open Patient / Navigate Section
+  if (/\b(?:dark\s+mode|light\s+mode|switch\s+theme|toggle\s+theme)\b/i.test(lower)) {
+    const mode = lower.includes("dark")
+      ? "dark"
+      : lower.includes("light")
+        ? "light"
+        : undefined;
+    return {
+      matched: true,
+      transcript: text,
+      scope: "GLOBAL",
+      confidence: 0.93,
+      allergyConflict: null,
+      action: {
+        kind: "TOGGLE_THEME",
+        scope: "GLOBAL",
+        mode,
+        summary: mode ? `Switch workspace to ${mode} mode.` : "Toggle color theme.",
+      },
+      hint: "Clinic UI: Theme",
+    };
+  }
+
   const navMatch = lower.match(
     /\b(?:go\s+to|open|show|switch\s+to)\s+(?:the\s+)?(consult|queue|patients?|schedule|services|team|staff|wallet|billing|plan|waiting\s+room|tv)\b/i
   );
   if (navMatch) {
     const word = navMatch[1].toLowerCase();
-    const section = word.includes("patient")
+    const targetSection: DashboardSectionKey = word.includes("patient")
       ? "patients"
       : word.includes("schedule") || word.includes("service")
         ? "schedule"
@@ -211,20 +245,20 @@ export function parseClinicalVoiceCommand(params: {
       matched: true,
       transcript: text,
       scope: "GLOBAL",
-      confidence: 0.92,
+      confidence: 0.94,
       allergyConflict: null,
       action: {
         kind: "NAVIGATE_VIEW",
         scope: "GLOBAL",
-        section,
-        summary: `Switch dashboard screen to ${section}.`,
+        section: targetSection,
+        summary: `Switch screen to ${targetSection}.`,
       },
-      hint: `Navigate to ${section}`,
+      hint: `Navigate to ${targetSection}`,
     };
   }
 
   const openPatientMatch = text.match(
-    /(?:open|load|pull\s+up|find|show)\s+(?:patient\s+)?([A-Za-z]+(?:\s+[A-Za-z]+)?)(?:'s)?\s+(?:profile|chart|record|history)\b/i
+    /(?:open|load|pull\s+up|find|switch\s+to|show)\s+(?:patient\s+)?([A-Za-z]+(?:\s+[A-Za-z]+)?)(?:'s)?(?:\s+(?:profile|chart|record|history))?$/i
   );
   if (openPatientMatch) {
     const query = openPatientMatch[1].trim();
@@ -238,13 +272,13 @@ export function parseClinicalVoiceCommand(params: {
         kind: "OPEN_PATIENT_BY_NAME",
         scope: "GLOBAL",
         patientQuery: query,
-        summary: `Search and open chart for "${query}".`,
+        summary: `Search and open chart for “${query}”.`,
       },
-      hint: `Global lookup: ${query}`,
+      hint: `Clinic directory lookup: ${query}`,
     };
   }
 
-  // 4. Patient-scoped Dosage Adjustment (e.g. "Decrease dosage of Metformin from 500 to 200")
+  // 3. Patient-scoped Clinical Intents (active patient on consult screen)
   const doseRegexA =
     /(?:decrease|reduce|lower|increase|raise|change|update|set|adjust)\s+(?:the\s+)?(?:dose|dosage)\s+(?:of\s+)?([A-Za-z0-9\- ]{2,36}?)\s+(?:from\s+([0-9]+(?:\.[0-9]+)?\s*(?:mg|mcg|g|ml|iu|tabs?)?)\s+)?(?:to|as)\s+([0-9]+(?:\.[0-9]+)?\s*(?:mg|mcg|g|ml|iu|tabs?)?)/i;
   const doseRegexB =
@@ -252,6 +286,17 @@ export function parseClinicalVoiceCommand(params: {
 
   const doseMatch = text.match(doseRegexA) ?? text.match(doseRegexB);
   if (doseMatch) {
+    if (!inPatientChart && section !== "consult") {
+      return {
+        matched: false,
+        transcript: text,
+        scope: "GLOBAL",
+        confidence: 0.4,
+        allergyConflict: null,
+        action: null,
+        hint: "Switch to Queue & consult with an open patient to edit prescriptions.",
+      };
+    }
     const medRaw = doseMatch[1].trim();
     const matchedMed = meds.find((m) =>
       m.medicineName.toLowerCase().includes(medRaw.toLowerCase())
@@ -278,18 +323,28 @@ export function parseClinicalVoiceCommand(params: {
         frequency: matchedMed?.frequency ?? "Once daily",
         durationDays: matchedMed?.durationDays ?? 30,
         summary: prevDose
-          ? `Adjust ${medName} dosage from ${prevDose} to ${newDose}${params.activePatientName ? ` for ${params.activePatientName}` : ""}.`
+          ? `Adjust ${medName} from ${prevDose} to ${newDose}${params.activePatientName ? ` for ${params.activePatientName}` : ""}.`
           : `Set ${medName} dosage to ${newDose}${params.activePatientName ? ` for ${params.activePatientName}` : ""}.`,
       },
-      hint: conflict ?? "Ready to update prescription draft",
+      hint: conflict ?? "Patient chart · Prescription update",
     };
   }
 
-  // 5. Patient-scoped Add Medication
   const addMedMatch = text.match(
     /(?:add|prescribe|start|give)\s+([A-Za-z][A-Za-z0-9\-]{2,30})(?:\s+([0-9]+(?:\.[0-9]+)?\s*(?:mg|mcg|g|ml|iu|tabs?)))?(?:\s+(once daily|twice daily|thrice daily|od|bd|tds|hs|sos))?(?:\s+(before food|after food|with food|at night))?(?:\s+for\s+(\d+)\s+days?)?/i
   );
   if (addMedMatch) {
+    if (!inPatientChart && section !== "consult") {
+      return {
+        matched: false,
+        transcript: text,
+        scope: "GLOBAL",
+        confidence: 0.4,
+        allergyConflict: null,
+        action: null,
+        hint: "Open a patient consultation first before prescribing medications.",
+      };
+    }
     const medName = addMedMatch[1].trim();
     const dosage = addMedMatch[2] ? normalizeUnit(addMedMatch[2]) : "500 mg";
     const freqRaw = (addMedMatch[3] ?? "Twice daily").toLowerCase();
@@ -327,11 +382,10 @@ export function parseClinicalVoiceCommand(params: {
         },
         summary: `Add ${medName} ${dosage} · ${frequency} for ${durationDays}d.`,
       },
-      hint: conflict ?? "Staged onto active prescription",
+      hint: conflict ?? "Patient chart · New Rx line",
     };
   }
 
-  // 6. Patient-scoped Vitals dictation
   const bpMatch = text.match(
     /(?:bp|blood\s+pressure)\s*(?:is|at|to)?\s*(\d{2,3})\s*(?:\/|over)\s*(\d{2,3})/i
   );
@@ -384,7 +438,8 @@ export function parseClinicalVoiceCommand(params: {
     }
     if (tempMatch) {
       const rawTemp = Number(tempMatch[1]);
-      payload.tempCelsius = rawTemp > 45 ? Number(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
+      payload.tempCelsius =
+        rawTemp > 45 ? Number(((rawTemp - 32) * (5 / 9)).toFixed(1)) : rawTemp;
       parts.push(`Temp ${payload.tempCelsius}°C`);
     }
     if (weightMatch) {
@@ -405,71 +460,73 @@ export function parseClinicalVoiceCommand(params: {
       confidence: 0.94,
       allergyConflict: null,
       action: payload,
-      hint: "Vitals extracted for confirmation",
+      hint: "Patient chart · Vitals",
     };
   }
 
-  // 7. Follow-up & SOAP Notes
-  const followUpMatch = text.match(/follow[\s-]*up\s+(?:in\s+)?(\d+)\s+days?/i);
-  if (followUpMatch) {
-    const days = Number(followUpMatch[1]);
-    return {
-      matched: true,
-      transcript: text,
-      scope: "PATIENT",
-      confidence: 0.9,
-      allergyConflict: null,
-      action: {
-        kind: "APPEND_CLINICAL_NOTE",
+  if (inPatientChart || section === "consult") {
+    const followUpMatch = text.match(/follow[\s-]*up\s+(?:in\s+)?(\d+)\s+days?/i);
+    if (followUpMatch) {
+      const days = Number(followUpMatch[1]);
+      return {
+        matched: true,
+        transcript: text,
         scope: "PATIENT",
-        target: "plan",
-        text: `Follow up in ${days} days.`,
-        followUpDays: days,
-        summary: `Schedule follow-up review in ${days} days.`,
-      },
-      hint: `Follow-up in ${days}d`,
-    };
-  }
+        confidence: 0.9,
+        allergyConflict: null,
+        action: {
+          kind: "APPEND_CLINICAL_NOTE",
+          scope: "PATIENT",
+          target: "plan",
+          text: `Follow up in ${days} days.`,
+          followUpDays: days,
+          summary: `Schedule follow-up review in ${days} days.`,
+        },
+        hint: `Patient chart · Follow-up in ${days}d`,
+      };
+    }
 
-  const noteMatch = text.match(
-    /^(?:note|complaint|assessment|plan|diagnosis|subjective)\s*[:,-]?\s*(.+)$/i
-  );
-  if (noteMatch || text.length >= 6) {
-    const lowerPrefix = text.toLowerCase();
-    const target = lowerPrefix.startsWith("assessment") ||
-      lowerPrefix.startsWith("diagnosis")
-      ? "assessment"
-      : lowerPrefix.startsWith("plan")
-        ? "plan"
-        : lowerPrefix.startsWith("complaint")
-          ? "chiefComplaint"
-          : "subjectiveNotes";
-    const bodyText = noteMatch ? noteMatch[1].trim() : text;
+    const noteMatch = text.match(
+      /^(?:note|complaint|assessment|plan|diagnosis|subjective)\s*[:,-]?\s*(.+)$/i
+    );
+    if (noteMatch || text.length >= 6) {
+      const lowerPrefix = text.toLowerCase();
+      const target =
+        lowerPrefix.startsWith("assessment") ||
+        lowerPrefix.startsWith("diagnosis")
+          ? "assessment"
+          : lowerPrefix.startsWith("plan")
+            ? "plan"
+            : lowerPrefix.startsWith("complaint")
+              ? "chiefComplaint"
+              : "subjectiveNotes";
+      const bodyText = noteMatch ? noteMatch[1].trim() : text;
 
-    return {
-      matched: true,
-      transcript: text,
-      scope: "PATIENT",
-      confidence: noteMatch ? 0.88 : 0.72,
-      allergyConflict: null,
-      action: {
-        kind: "APPEND_CLINICAL_NOTE",
+      return {
+        matched: true,
+        transcript: text,
         scope: "PATIENT",
-        target,
-        text: bodyText,
-        summary: `Add to ${target === "chiefComplaint" ? "chief complaint" : target}: "${bodyText}"`,
-      },
-      hint: "Clinical note ready to confirm",
-    };
+        confidence: noteMatch ? 0.88 : 0.72,
+        allergyConflict: null,
+        action: {
+          kind: "APPEND_CLINICAL_NOTE",
+          scope: "PATIENT",
+          target,
+          text: bodyText,
+          summary: `Add to ${target === "chiefComplaint" ? "chief complaint" : target}: “${bodyText}”`,
+        },
+        hint: "Patient chart · Clinical note",
+      };
+    }
   }
 
   return {
     matched: false,
     transcript: text,
-    scope: params.preferredScope,
+    scope: "GLOBAL",
     confidence: 0,
     allergyConflict: null,
     action: null,
-    hint: 'Try "Decrease Metformin from 500 to 200", "BP 120/80", or "Next patient".',
+    hint: 'Try "Start consultation", "Open schedule", "Open Rahul", or a clinical chart command.',
   };
 }

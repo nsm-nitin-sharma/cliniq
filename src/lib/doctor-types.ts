@@ -284,6 +284,12 @@ export type VoiceStagedActionPayload =
       summary: string;
     }
   | {
+      kind: "TOGGLE_THEME";
+      scope: "GLOBAL";
+      mode?: "dark" | "light";
+      summary: string;
+    }
+  | {
       kind: "CANCEL_VOICE";
       scope: VoiceScopeMode;
       summary: string;

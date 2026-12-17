@@ -2,18 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  CalendarClock,
   Check,
   Download,
   ExternalLink,
   Mail,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
-  UserPlus,
-  Wallet,
 } from "lucide-react";
 import type {
   ClinicInvitationDTO,
@@ -56,7 +52,7 @@ function timeInputToMinutes(value: string): number {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Patients Directory View (Bloom Filter + Sharded LRU Search)                */
+/* Patients Directory View (Astryx Flat Directory + Bloom Filter Search)      */
 /* -------------------------------------------------------------------------- */
 
 export function PatientsDirectoryView({
@@ -95,7 +91,7 @@ export function PatientsDirectoryView({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/doctor/patients?q=${encodeURIComponent(query)}&limit=30`,
+          `/api/doctor/patients?q=${encodeURIComponent(query)}&limit=40`,
           { signal: controller.signal }
         );
         if (res.ok) {
@@ -113,7 +109,7 @@ export function PatientsDirectoryView({
       } finally {
         setLoading(false);
       }
-    }, 120);
+    }, 110);
 
     return () => {
       controller.abort();
@@ -152,25 +148,25 @@ export function PatientsDirectoryView({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-            Clinic patients & EHR
+          <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+            Patients & EHR
           </h1>
           <p className="text-[13.5px] text-muted mt-0.5 tabular-nums">
-            {totalIndexed} encrypted clinic records indexed for sub-millisecond
-            search.
+            {totalIndexed} encrypted records · instant sub-millisecond prefix
+            and phone lookup
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowNewForm((v) => !v)}
-          className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:opacity-92 transition-opacity"
+          className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
         >
           <Plus className="h-4 w-4" />
-          <span>New patient chart</span>
+          <span>New patient</span>
         </button>
       </div>
 
@@ -182,7 +178,7 @@ export function PatientsDirectoryView({
           <div>
             <label
               htmlFor="pt-new-name"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
               Full name *
             </label>
@@ -191,14 +187,14 @@ export function PatientsDirectoryView({
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Ananya Sharma"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              placeholder="Ananya Sharma"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
             <label
               htmlFor="pt-new-phone"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
               Phone number
             </label>
@@ -208,15 +204,15 @@ export function PatientsDirectoryView({
               value={newPhone}
               onChange={(e) => setNewPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
             <label
               htmlFor="pt-new-email"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
-              Email (for Rx delivery)
+              Email (Rx delivery)
             </label>
             <input
               id="pt-new-email"
@@ -224,13 +220,13 @@ export function PatientsDirectoryView({
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="patient@example.com"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
             <label
               htmlFor="pt-new-sex"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
               Sex
             </label>
@@ -238,7 +234,7 @@ export function PatientsDirectoryView({
               id="pt-new-sex"
               value={newSex}
               onChange={(e) => setNewSex(e.target.value)}
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             >
               <option value="">Select</option>
               <option value="Female">Female</option>
@@ -249,7 +245,7 @@ export function PatientsDirectoryView({
           <div>
             <label
               htmlFor="pt-new-bg"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
               Blood group
             </label>
@@ -257,29 +253,29 @@ export function PatientsDirectoryView({
               id="pt-new-bg"
               value={newBloodGroup}
               onChange={(e) => setNewBloodGroup(e.target.value)}
-              placeholder="O+, B+, AB-"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              placeholder="O+, B+"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
             <label
               htmlFor="pt-new-allergies"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
-              Known allergies (comma-separated)
+              Allergies
             </label>
             <input
               id="pt-new-allergies"
               value={newAllergies}
               onChange={(e) => setNewAllergies(e.target.value)}
               placeholder="Penicillin, Sulfa"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <label
               htmlFor="pt-new-addr"
-              className="block text-[12px] font-medium text-muted mb-1"
+              className="block text-[12px] text-muted mb-1"
             >
               Address
             </label>
@@ -287,8 +283,8 @@ export function PatientsDirectoryView({
               id="pt-new-addr"
               value={newAddress}
               onChange={(e) => setNewAddress(e.target.value)}
-              placeholder="Street, locality, city"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
+              placeholder="Locality, city"
+              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-end gap-2">
@@ -304,7 +300,7 @@ export function PatientsDirectoryView({
               disabled={saving}
               className="h-9 px-5 rounded-full bg-ink text-surface text-[13px] font-medium disabled:opacity-50"
             >
-              {saving ? "Encrypting & creating…" : "Create & open chart"}
+              {saving ? "Creating…" : "Create & open"}
             </button>
           </div>
         </form>
@@ -314,56 +310,56 @@ export function PatientsDirectoryView({
         <div className="relative">
           <Search className="h-4 w-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <label htmlFor="patient-directory-search" className="sr-only">
-            Search patients by name, code, phone digits, or allergy
+            Search patients
           </label>
           <input
             id="patient-directory-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by patient name, ID (PT-0101), allergy, or phone digits…"
-            className="w-full h-11 pl-10 pr-4 rounded-2xl bg-surface border border-rule text-[13.5px] text-ink placeholder:text-muted/75 focus:outline-none focus:border-ink/35"
+            placeholder="Filter by patient name, PT-code, allergy, or phone digits…"
+            className="w-full h-11 pl-10 pr-4 rounded-2xl bg-surface border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-ink/30"
           />
         </div>
       </search>
 
       {loading ? (
-        <div className="rounded-2xl border border-rule bg-surface p-8 text-center text-[13.5px] text-muted">
-          Searching encrypted clinic directory…
-        </div>
+        <p className="text-[13.5px] text-muted py-6">
+          Searching clinic directory…
+        </p>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-rule bg-surface p-8 text-center">
-          <p className="text-[14px] font-medium text-ink">
+        <div className="py-10 text-center">
+          <p className="text-[14.5px] font-medium text-ink">
             {bloomRejected
               ? `No patient matched “${query}”`
-              : "No clinic patient charts recorded yet"}
+              : "No patient charts recorded yet"}
           </p>
           <p className="text-[13px] text-muted mt-1">
-            Register a new patient chart above or start your queue.
+            Add a new patient above or start your consultation queue.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
           {items.map((pt) => (
             <button
               key={pt.id}
               type="button"
               onClick={() => onOpenPatientEhr(pt.id)}
-              className="text-left rounded-2xl border border-rule bg-surface p-4 hover:border-brand/40 transition-colors flex flex-col gap-2"
+              className="w-full text-left px-5 py-3.5 hover:bg-recessed/45 transition-colors flex flex-wrap items-center justify-between gap-3"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex items-center gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[14.5px] font-semibold text-ink truncate">
+                    <span className="text-[14.5px] font-medium text-ink truncate">
                       {pt.fullName}
                     </span>
                     {pt.patientCode && (
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-recessed text-muted tabular-nums">
+                      <span className="text-[11.5px] text-muted tabular-nums">
                         {pt.patientCode}
                       </span>
                     )}
                   </div>
-                  <p className="text-[12.5px] text-muted mt-0.5 tabular-nums">
+                  <p className="text-[12.5px] text-muted tabular-nums mt-0.5">
                     {[
                       pt.ageYears !== null ? `${pt.ageYears}y` : null,
                       pt.sex,
@@ -371,26 +367,24 @@ export function PatientsDirectoryView({
                       pt.phoneMasked,
                     ]
                       .filter(Boolean)
-                      .join(" · ") || "Basic profile"}
+                      .join(" · ") || "Basic chart"}
                   </p>
                 </div>
-                <span className="text-[12px] font-medium text-brand shrink-0">
-                  Open EHR
-                </span>
               </div>
 
-              {pt.allergies.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {pt.allergies.map((alg) => (
-                    <span
-                      key={alg}
-                      className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-700 dark:text-red-300"
-                    >
-                      Allergy: {alg}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {pt.allergies.map((alg) => (
+                  <span
+                    key={alg}
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-700 dark:text-red-300"
+                  >
+                    {alg}
+                  </span>
+                ))}
+                <span className="text-[12.5px] font-medium text-brand ml-2">
+                  Open chart
+                </span>
+              </div>
             </button>
           ))}
         </div>
@@ -400,7 +394,7 @@ export function PatientsDirectoryView({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Schedule, Appointment Durations & Services View                            */
+/* Schedule, Services & TV Settings View                                      */
 /* -------------------------------------------------------------------------- */
 
 export function ScheduleServicesView({
@@ -432,7 +426,6 @@ export function ScheduleServicesView({
   );
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
   const [overrideDate, setOverrideDate] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
 
@@ -538,15 +531,15 @@ export function ScheduleServicesView({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-            Schedule & clinical services
+          <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+            Schedule & services
           </h1>
           <p className="text-[13.5px] text-muted mt-0.5">
-            Each service duration locks consecutive calendar intervals cleanly —
-            a 50-minute consult automatically blocks 50 minutes.
+            Online bookings lock consecutive time according to each service’s
+            duration with strict database slot exclusion.
           </p>
         </div>
 
@@ -557,68 +550,51 @@ export function ScheduleServicesView({
           className="h-9 px-5 rounded-full bg-ink text-surface text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
-          <span>{saving ? "Saving…" : "Save schedule"}</span>
+          <span>{saving ? "Saving…" : "Save changes"}</span>
         </button>
       </div>
 
       {statusMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-rule bg-surface px-4 py-2.5 text-[13px] text-ink"
-        >
+        <p role="status" className="text-[13px] text-brand">
           {statusMessage}
-        </div>
+        </p>
       )}
 
-      {/* Services & Variable Slot Durations */}
-      <section className="rounded-2xl border border-rule bg-surface p-5 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[15px] font-semibold text-ink">
-              Services & appointment durations
-            </h2>
-            <p className="text-[12.5px] text-muted">
-              Patients pick a service online; slot booking matches exact duration
-              in minutes.
-            </p>
-          </div>
+      {/* Services Table Sheet */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold text-ink">
+            Services & duration pricing
+          </h2>
           <button
             type="button"
             onClick={addBlankService}
-            className="h-8 px-3.5 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] font-medium text-ink inline-flex items-center gap-1"
+            className="text-[12.5px] font-medium text-brand hover:underline inline-flex items-center gap-1"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add service</span>
           </button>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
           {services.map((svc, idx) => (
             <div
               key={svc.id || `draft-${idx}`}
-              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center rounded-xl border border-rule bg-recessed/50 p-3"
+              className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
             >
-              <div className="md:col-span-4">
-                <label className="block text-[11px] text-muted mb-1">
-                  Service name
-                </label>
-                <input
-                  value={svc.name}
-                  onChange={(e) =>
-                    setServices((prev) =>
-                      prev.map((item, i) =>
-                        i === idx ? { ...item, name: e.target.value } : item
-                      )
+              <input
+                aria-label="Service name"
+                value={svc.name}
+                onChange={(e) =>
+                  setServices((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, name: e.target.value } : item
                     )
-                  }
-                  className="w-full h-8 px-2.5 rounded-lg bg-surface border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] text-muted mb-1">
-                  Duration (min)
-                </label>
+                  )
+                }
+                className="md:col-span-5 bg-transparent text-[14px] font-medium text-ink focus:outline-none"
+              />
+              <label className="md:col-span-2 flex items-center gap-1.5 text-[13px] text-muted tabular-nums">
                 <input
                   type="number"
                   min={5}
@@ -634,14 +610,11 @@ export function ScheduleServicesView({
                       )
                     )
                   }
-                  className="w-full h-8 px-2.5 rounded-lg bg-surface border border-rule text-[13px] text-ink tabular-nums focus:outline-none focus:border-ink/40"
+                  className="w-14 bg-recessed rounded-lg px-2 py-1 text-ink focus:outline-none"
                 />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] text-muted mb-1">
-                  Buffer (min)
-                </label>
+                <span>min</span>
+              </label>
+              <label className="md:col-span-2 flex items-center gap-1.5 text-[13px] text-muted tabular-nums">
                 <input
                   type="number"
                   min={0}
@@ -660,14 +633,12 @@ export function ScheduleServicesView({
                       )
                     )
                   }
-                  className="w-full h-8 px-2.5 rounded-lg bg-surface border border-rule text-[13px] text-ink tabular-nums focus:outline-none focus:border-ink/40"
+                  className="w-12 bg-recessed rounded-lg px-2 py-1 text-ink focus:outline-none"
                 />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[11px] text-muted mb-1">
-                  Fee (₹)
-                </label>
+                <span>buf</span>
+              </label>
+              <label className="md:col-span-2 flex items-center gap-1 text-[13px] text-muted tabular-nums">
+                <span>₹</span>
                 <input
                   type="number"
                   min={0}
@@ -682,11 +653,10 @@ export function ScheduleServicesView({
                       )
                     )
                   }
-                  className="w-full h-8 px-2.5 rounded-lg bg-surface border border-rule text-[13px] text-ink tabular-nums focus:outline-none focus:border-ink/40"
+                  className="w-20 bg-recessed rounded-lg px-2 py-1 text-ink focus:outline-none"
                 />
-              </div>
-
-              <div className="md:col-span-2 flex items-end justify-end gap-2 pt-3 md:pt-4">
+              </label>
+              <div className="md:col-span-1 flex justify-end">
                 <button
                   type="button"
                   onClick={() =>
@@ -696,10 +666,10 @@ export function ScheduleServicesView({
                       )
                     )
                   }
-                  className={`h-8 px-3 rounded-lg text-[12px] font-medium ${
+                  className={`text-[11.5px] font-medium px-2.5 py-1 rounded-full ${
                     svc.isActive
                       ? "bg-ice text-brand"
-                      : "bg-surface text-muted border border-rule"
+                      : "bg-recessed text-muted"
                   }`}
                 >
                   {svc.isActive ? "Active" : "Paused"}
@@ -710,24 +680,20 @@ export function ScheduleServicesView({
         </div>
       </section>
 
-      {/* Weekly Sitting Hours & Cabin + TV Privacy */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 rounded-2xl border border-rule bg-surface p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-brand" />
-            <h2 className="text-[15px] font-semibold text-ink">
-              Weekly sitting hours (7-day grid)
-            </h2>
-          </div>
-
-          <div className="flex flex-col divide-y divide-rule">
+      {/* Weekly Sitting Hours & Cabin / Leaves Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 flex flex-col gap-3">
+          <h2 className="text-[15px] font-semibold text-ink">
+            7-day sitting hours
+          </h2>
+          <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule px-5">
             {DAY_NAMES.map((dayName, dayIdx) => {
               const row = weekly.find((w) => w.dayOfWeek === dayIdx);
               const isActive = Boolean(row?.isActive);
               return (
                 <div
                   key={dayName}
-                  className="py-2.5 flex flex-wrap items-center justify-between gap-3"
+                  className="py-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <label className="inline-flex items-center gap-2.5 min-w-[130px] cursor-pointer">
                     <input
@@ -736,11 +702,10 @@ export function ScheduleServicesView({
                       onChange={() => toggleDayRow(dayIdx)}
                       className="h-4 w-4 accent-[#225BFF]"
                     />
-                    <span className="text-[13px] font-medium text-ink">
+                    <span className="text-[13.5px] font-medium text-ink">
                       {dayName}
                     </span>
                   </label>
-
                   {isActive && row ? (
                     <div className="flex items-center gap-2 tabular-nums">
                       <input
@@ -776,7 +741,7 @@ export function ScheduleServicesView({
                       />
                     </div>
                   ) : (
-                    <span className="text-[12.5px] text-muted">Clinic off</span>
+                    <span className="text-[12.5px] text-muted">Closed</span>
                   )}
                 </div>
               );
@@ -784,113 +749,112 @@ export function ScheduleServicesView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-rule bg-surface p-5 flex flex-col gap-4">
+        <section className="lg:col-span-5 flex flex-col gap-3">
           <h2 className="text-[15px] font-semibold text-ink">
             Cabin, TV privacy & holidays
           </h2>
+          <div className="rounded-[20px] border border-rule bg-surface p-5 flex flex-col gap-4">
+            <div>
+              <label
+                htmlFor="cabin-label-input"
+                className="block text-[12px] text-muted mb-1"
+              >
+                Consultation room label
+              </label>
+              <input
+                id="cabin-label-input"
+                value={cabinLabel}
+                onChange={(e) => setCabinLabel(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              />
+            </div>
 
-          <div>
-            <label
-              htmlFor="cabin-label-input"
-              className="block text-[12px] font-medium text-muted mb-1"
-            >
-              Consultation cabin label
-            </label>
-            <input
-              id="cabin-label-input"
-              value={cabinLabel}
-              onChange={(e) => setCabinLabel(e.target.value)}
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="tv-privacy-select"
+                className="block text-[12px] text-muted mb-1"
+              >
+                Waiting room TV name privacy
+              </label>
+              <select
+                id="tv-privacy-select"
+                value={tvPrivacyMode}
+                onChange={(e) =>
+                  setTvPrivacyMode(
+                    e.target.value as
+                      | "FIRST_NAME_INITIAL"
+                      | "FULL_NAME"
+                      | "TOKEN_ONLY"
+                  )
+                }
+                className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              >
+                <option value="FIRST_NAME_INITIAL">
+                  First name + Initial (e.g. Rahul V.)
+                </option>
+                <option value="FULL_NAME">Full patient name</option>
+                <option value="TOKEN_ONLY">Token code only</option>
+              </select>
+            </div>
 
-          <div>
-            <label
-              htmlFor="tv-privacy-select"
-              className="block text-[12px] font-medium text-muted mb-1"
-            >
-              Waiting Room TV patient display
-            </label>
-            <select
-              id="tv-privacy-select"
-              value={tvPrivacyMode}
-              onChange={(e) =>
-                setTvPrivacyMode(
-                  e.target.value as
-                    | "FIRST_NAME_INITIAL"
-                    | "FULL_NAME"
-                    | "TOKEN_ONLY"
-                )
-              }
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
-            >
-              <option value="FIRST_NAME_INITIAL">
-                First name + Initial (e.g. Rahul V.)
-              </option>
-              <option value="FULL_NAME">Full patient name</option>
-              <option value="TOKEN_ONLY">Token code only</option>
-            </select>
-          </div>
-
-          <div className="pt-2 border-t border-rule flex flex-col gap-2">
-            <span className="text-[12.5px] font-medium text-ink">
-              Mark day off / holiday
-            </span>
-            <input
-              type="date"
-              value={overrideDate}
-              onChange={(e) => setOverrideDate(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-recessed border border-rule text-[12.5px] text-ink"
-            />
-            <input
-              type="text"
-              value={overrideReason}
-              onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="Reason (e.g. Conference / Leave)"
-              className="h-8 px-2.5 rounded-lg bg-recessed border border-rule text-[12.5px] text-ink"
-            />
-            <button
-              type="button"
-              disabled={!overrideDate || saving}
-              onClick={() => {
-                if (!overrideDate) return;
-                void saveAll({
-                  override: {
-                    overrideDate,
-                    isDayOff: true,
-                    reason: overrideReason || "Day off",
-                  },
-                });
-                setOverrideDate("");
-                setOverrideReason("");
-              }}
-              className="h-8 px-3 rounded-full bg-recessed hover:bg-secondary-pill text-[12px] font-medium text-ink disabled:opacity-45"
-            >
-              Add day off
-            </button>
-
-            {overrides.length > 0 && (
-              <div className="flex flex-col gap-1.5 mt-1">
-                {overrides.map((ov) => (
-                  <div
-                    key={ov.id}
-                    className="flex items-center justify-between gap-2 text-[12px] rounded-lg bg-recessed px-2.5 py-1.5"
-                  >
-                    <span className="tabular-nums text-ink truncate">
-                      {ov.overrideDate} · {ov.reason ?? "Off"}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove override ${ov.overrideDate}`}
-                      onClick={() => void saveAll({ deleteOverrideId: ov.id })}
-                      className="text-muted hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+            <div className="pt-3 border-t border-rule flex flex-col gap-2">
+              <span className="text-[12.5px] font-medium text-ink">
+                Date override / Day off
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={overrideDate}
+                  onChange={(e) => setOverrideDate(e.target.value)}
+                  className="h-8 px-2.5 rounded-lg bg-recessed border border-rule text-[12px] text-ink"
+                />
+                <input
+                  type="text"
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  placeholder="Reason"
+                  className="h-8 px-2.5 rounded-lg bg-recessed border border-rule text-[12px] text-ink"
+                />
               </div>
-            )}
+              <button
+                type="button"
+                disabled={!overrideDate || saving}
+                onClick={() => {
+                  if (!overrideDate) return;
+                  void saveAll({
+                    override: {
+                      overrideDate,
+                      isDayOff: true,
+                      reason: overrideReason || "Day off",
+                    },
+                  });
+                  setOverrideDate("");
+                  setOverrideReason("");
+                }}
+                className="h-8 rounded-full bg-recessed hover:bg-secondary-pill text-[12px] font-medium text-ink disabled:opacity-45"
+              >
+                Block date
+              </button>
+
+              {overrides.map((ov) => (
+                <div
+                  key={ov.id}
+                  className="flex items-center justify-between text-[12px] py-1"
+                >
+                  <span className="tabular-nums text-ink">
+                    {ov.overrideDate} · {ov.reason ?? "Off"}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${ov.overrideDate}`}
+                    onClick={() => void saveAll({ deleteOverrideId: ov.id })}
+                    className="text-muted hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       </div>
@@ -947,7 +911,7 @@ export function TeamManagementView({
       }
       setEmail("");
       setFeedback(
-        `Authorized ${email.trim()} — when they sign in with Google, Cliniq will automatically link them to your clinic.`
+        `Authorized ${email.trim()} — they can now sign in with Google as clinic team.`
       );
     } finally {
       setSubmitting(false);
@@ -955,93 +919,81 @@ export function TeamManagementView({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-          Clinic team & front desk access
-        </h1>
-        <p className="text-[13.5px] text-muted mt-0.5">
-          Doctors hold full EHR & prescription authority; reception staff manage
-          desk walk-ins, QR holdings, and live queue order without viewing private
-          SOAP notes.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-rule bg-surface p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[12px] text-muted">Doctor seats</p>
-            <p className="text-[20px] font-semibold text-ink tabular-nums mt-0.5">
-              {initialTeam.filter((m) => m.role === "DOCTOR" || m.role === "CLINIC_ADMIN").length} /{" "}
-              {entitlements.maxDoctors}
-            </p>
-          </div>
-          <ShieldCheck className="h-5 w-5 text-brand" />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
+        <div>
+          <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+            Team & reception access
+          </h1>
+          <p className="text-[13.5px] text-muted mt-0.5">
+            Authorize Google accounts for doctors or front desk staff with
+            strict role isolation.
+          </p>
         </div>
-        <div className="rounded-2xl border border-rule bg-surface p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[12px] text-muted">Front desk staff seats</p>
-            <p className="text-[20px] font-semibold text-ink tabular-nums mt-0.5">
-              {initialTeam.filter((m) => m.role === "RECEPTION_STAFF").length} /{" "}
+
+        <div className="flex items-center gap-4 text-[13px] tabular-nums">
+          <span className="text-muted">
+            Doctors{" "}
+            <strong className="text-ink font-semibold">
+              {initialTeam.filter((m) => m.role !== "RECEPTION_STAFF").length}/
+              {entitlements.maxDoctors}
+            </strong>
+          </span>
+          <span className="text-muted">
+            Front desk{" "}
+            <strong className="text-ink font-semibold">
+              {initialTeam.filter((m) => m.role === "RECEPTION_STAFF").length}/
               {entitlements.maxStaff}
-            </p>
-          </div>
-          <UserPlus className="h-5 w-5 text-brand" />
+            </strong>
+          </span>
         </div>
       </div>
 
       {isAdmin && (
-        <form
-          onSubmit={sendInvite}
-          className="rounded-2xl border border-rule bg-surface p-5 flex flex-col gap-3"
-        >
-          <h2 className="text-[15px] font-semibold text-ink">
-            Authorize Google email for staff or doctor
-          </h2>
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="receptionist@clinic.in"
-              className="flex-1 h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink focus:outline-none focus:border-ink/40"
-            />
-            <select
-              value={role}
-              onChange={(e) =>
-                setRole(e.target.value as "RECEPTION_STAFF" | "DOCTOR")
-              }
-              className="h-10 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink focus:outline-none focus:border-ink/40"
-            >
-              <option value="RECEPTION_STAFF">Reception / Front Desk</option>
-              <option value="DOCTOR">Doctor</option>
-            </select>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="h-10 px-5 rounded-full bg-ink text-surface text-[13px] font-medium shrink-0 disabled:opacity-50"
-            >
-              {submitting ? "Authorizing…" : "Authorize member"}
-            </button>
-          </div>
-          {feedback && (
-            <p className="text-[12.5px] text-brand flex items-center gap-1.5">
-              <Mail className="h-3.5 w-3.5 shrink-0" />
-              <span>{feedback}</span>
-            </p>
-          )}
+        <form onSubmit={sendInvite} className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Authorize Google email (e.g. frontdesk@clinic.in)"
+            className="flex-1 h-10 px-3.5 rounded-xl bg-surface border border-rule text-[13.5px] text-ink"
+          />
+          <select
+            value={role}
+            onChange={(e) =>
+              setRole(e.target.value as "RECEPTION_STAFF" | "DOCTOR")
+            }
+            className="h-10 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
+          >
+            <option value="RECEPTION_STAFF">Reception / Front Desk</option>
+            <option value="DOCTOR">Doctor</option>
+          </select>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-10 px-5 rounded-full bg-ink text-surface text-[13px] font-medium shrink-0 disabled:opacity-50"
+          >
+            {submitting ? "Authorizing…" : "Authorize member"}
+          </button>
         </form>
       )}
 
-      <div className="rounded-2xl border border-rule bg-surface divide-y divide-rule">
+      {feedback && (
+        <p className="text-[12.5px] text-brand flex items-center gap-1.5">
+          <Mail className="h-3.5 w-3.5 shrink-0" />
+          <span>{feedback}</span>
+        </p>
+      )}
+
+      <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
         {initialTeam.map((m) => (
           <div
             key={m.membershipId}
-            className="px-4 py-3 flex items-center justify-between gap-3"
+            className="px-5 py-3.5 flex items-center justify-between gap-3"
           >
             <div className="min-w-0">
-              <p className="text-[13.5px] font-medium text-ink truncate">
+              <p className="text-[14px] font-medium text-ink truncate">
                 {m.name ?? m.email}
               </p>
               <p className="text-[12px] text-muted truncate">{m.email}</p>
@@ -1058,18 +1010,18 @@ export function TeamManagementView({
         {invitations.map((inv) => (
           <div
             key={inv.id}
-            className="px-4 py-3 flex items-center justify-between gap-3 bg-recessed/35"
+            className="px-5 py-3.5 flex items-center justify-between gap-3 bg-recessed/35"
           >
             <div className="min-w-0">
-              <p className="text-[13px] font-medium text-ink truncate">
+              <p className="text-[14px] font-medium text-ink truncate">
                 {inv.email}
               </p>
-              <p className="text-[11.5px] text-muted">
-                Pending Google sign-in ({inv.role})
+              <p className="text-[12px] text-muted">
+                Pending sign-in · {inv.role}
               </p>
             </div>
             <span className="text-[11.5px] px-2.5 py-1 rounded-full bg-ice text-brand shrink-0">
-              Invited
+              Authorized
             </span>
           </div>
         ))}
@@ -1079,7 +1031,7 @@ export function TeamManagementView({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Prepaid Wallet, Subscription Plan & Data Export View                       */
+/* Prepaid Wallet, Plan & Data Ownership View                                 */
 /* -------------------------------------------------------------------------- */
 
 export function WalletPlanExportView({
@@ -1103,7 +1055,7 @@ export function WalletPlanExportView({
       const res = await fetch("/api/clinic/export", { method: "POST" });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setTopUpNote(err.error ?? "Cliniq Pro is required for full data export.");
+        setTopUpNote(err.error ?? "Cliniq Pro is required for full export.");
         return;
       }
       const blob = await res.blob();
@@ -1118,7 +1070,7 @@ export function WalletPlanExportView({
     }
   };
 
-  const requestTopUpBundle = async (bundleCredits: 10 | 25 | 50 | 100) => {
+  const requestTopUpBundle = async (bundleCredits: 10 | 25 | 50) => {
     setTopUpNote(null);
     const res = await fetch("/api/clinic/wallet/topup-intent", {
       method: "POST",
@@ -1128,7 +1080,6 @@ export function WalletPlanExportView({
     const json = (await res.json()) as {
       ok?: boolean;
       error?: string;
-      checkoutIntent?: { amountPaise: number; credits: number };
       notice?: string;
     };
     if (!res.ok) {
@@ -1137,52 +1088,43 @@ export function WalletPlanExportView({
     }
     setTopUpNote(
       json.notice ??
-        `Prepared ${bundleCredits} prepaid walk-in credits (${formatInr(bundleCredits * wallet.feePerWalkInPaise)}).`
+        `Prepared ${bundleCredits} walk-in credits (${formatInr(bundleCredits * wallet.feePerWalkInPaise)}).`
     );
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-          Wallet, plan & clinic data ownership
+    <div className="flex flex-col gap-6">
+      <div className="border-b border-rule pb-4">
+        <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+          Wallet, plan & data ownership
         </h1>
         <p className="text-[13.5px] text-muted mt-0.5">
-          Instant 1-tap desk walk-in credits, Pro subscription controls, and full
-          decrypted clinic data archive.
+          Instant walk-in credits, Pro subscription controls, and encrypted
+          archive export.
         </p>
       </div>
 
       {topUpNote && (
-        <div
-          role="status"
-          className="rounded-xl border border-rule bg-surface px-4 py-2.5 text-[13px] text-ink"
-        >
+        <p role="status" className="text-[13px] text-brand">
           {topUpNote}
-        </div>
+        </p>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Prepaid Desk Walk-In Wallet */}
-        <section className="rounded-2xl border border-rule bg-surface p-5 flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-2">
+      <div className="rounded-[22px] border border-rule bg-surface grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-rule overflow-hidden">
+        <section className="p-6 flex flex-col gap-4">
+          <div className="flex items-start justify-between">
             <div>
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-brand" />
-                <h2 className="text-[15px] font-semibold text-ink">
-                  Prepaid walk-in wallet
-                </h2>
-              </div>
-              <p className="text-[28px] font-semibold text-ink tabular-nums mt-2">
+              <p className="text-[12.5px] text-muted">Prepaid walk-in wallet</p>
+              <p className="text-[30px] font-semibold text-ink tabular-nums mt-1">
                 {formatInr(wallet.balancePaise)}
               </p>
               <p className="text-[12.5px] text-muted tabular-nums">
-                {wallet.remainingWalkInCredits} walk-in slot credits remaining (
-                {formatInr(wallet.feePerWalkInPaise)} fixed fee each)
+                {wallet.remainingWalkInCredits} walk-in credits left (
+                {formatInr(wallet.feePerWalkInPaise)} fixed fee)
               </p>
             </div>
             {wallet.isLowBalance && (
-              <span className="px-2.5 py-1 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[11.5px] font-medium">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[11.5px] font-medium">
                 Low credits
               </span>
             )}
@@ -1197,14 +1139,14 @@ export function WalletPlanExportView({
                   onClick={() => void requestTopUpBundle(cnt)}
                   className="h-8 px-3.5 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] font-medium text-ink tabular-nums"
                 >
-                  +{cnt} slots ({formatInr(cnt * wallet.feePerWalkInPaise)})
+                  +{cnt} credits ({formatInr(cnt * wallet.feePerWalkInPaise)})
                 </button>
               ))}
             </div>
           )}
 
           {wallet.recentLedger.length > 0 && (
-            <div className="pt-2 border-t border-rule flex flex-col gap-1.5">
+            <div className="pt-3 border-t border-rule flex flex-col gap-1.5">
               {wallet.recentLedger.slice(0, 5).map((entry) => (
                 <div
                   key={entry.id}
@@ -1221,25 +1163,24 @@ export function WalletPlanExportView({
           )}
         </section>
 
-        {/* Plan & Full Data Ownership */}
-        <section className="rounded-2xl border border-rule bg-surface p-5 flex flex-col justify-between gap-4">
-          <div className="flex flex-col gap-2">
+        <section className="p-6 flex flex-col justify-between gap-5">
+          <div>
             <div className="flex items-center justify-between">
-              <span className="text-[15px] font-semibold text-ink">
+              <p className="text-[16px] font-semibold text-ink">
                 {entitlements.planTier === "TRIAL"
                   ? "7-day limited trial"
                   : "Cliniq Pro active"}
-              </span>
+              </p>
               <span className="text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-ice text-brand tabular-nums">
                 {entitlements.planTier === "TRIAL"
                   ? `${entitlements.daysLeftInTrial}d left`
-                  : "Unlimited"}
+                  : "Active"}
               </span>
             </div>
-            <p className="text-[13px] text-muted">
+            <p className="text-[13px] text-muted mt-2 leading-relaxed">
               {entitlements.planTier === "TRIAL"
-                ? `Online & walk-in quota: ${entitlements.trialBookingsUsed} / ${entitlements.trialBookingQuota} bookings used. Upgrade to unlock Voice Copilot Niko, Waiting Room TV, Email Rx, and Full Data Export.`
-                : "All Pro clinical automation, real-time TV queues, voice charting, and exports are unlocked."}
+                ? `Usage: ${entitlements.trialBookingsUsed} / ${entitlements.trialBookingQuota} trial bookings. Upgrade to unlock live Niko voice execution, standalone TV feeds, direct patient email Rx, and full archive exports.`
+                : "All Pro capabilities — voice execution, TV broadcast streams, direct email Rx, and full clinic exports — are active."}
             </p>
           </div>
 
@@ -1251,7 +1192,7 @@ export function WalletPlanExportView({
                 className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Upgrade to Cliniq Pro</span>
+                <span>Upgrade to Pro</span>
               </button>
             )}
 
@@ -1264,9 +1205,9 @@ export function WalletPlanExportView({
               <Download className="h-3.5 w-3.5" />
               <span>
                 {exporting
-                  ? "Preparing JSON archive…"
+                  ? "Preparing archive…"
                   : entitlements.features.FULL_DATA_EXPORT
-                    ? "Export full clinic archive"
+                    ? "Export clinic archive"
                     : "Export (Cliniq Pro)"}
               </span>
             </button>
@@ -1275,7 +1216,7 @@ export function WalletPlanExportView({
               href="/staff"
               className="h-9 px-4 rounded-full bg-recessed text-ink text-[13px] font-medium inline-flex items-center gap-1.5"
             >
-              <span>Open desk console</span>
+              <span>Staff desk</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

@@ -5,18 +5,17 @@ import {
   AlertTriangle,
   Check,
   CornerDownLeft,
+  Keyboard,
   Mic,
-  MicOff,
   RotateCcw,
-  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
 import type {
+  DashboardSectionKey,
   ParsedVoiceCommand,
   PrescriptionItemDTO,
   VoiceOrbState,
-  VoiceScopeMode,
   VoiceStagedActionPayload,
 } from "@/lib/doctor-types";
 import {
@@ -50,12 +49,12 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 interface VoiceOrbProps {
-  scope: VoiceScopeMode;
-  onScopeChange: (scope: VoiceScopeMode) => void;
+  currentSection: DashboardSectionKey;
   activePatientName: string | null;
   patientAllergies: string[];
   activeMedications: PrescriptionItemDTO[];
   voiceEntitled: boolean;
+  sidebarOffsetPx: number;
   onUpgradeRequest: () => void;
   onExecuteAction: (
     action: VoiceStagedActionPayload,
@@ -64,34 +63,85 @@ interface VoiceOrbProps {
   onUndoLast?: (logId: string) => Promise<void>;
 }
 
-const STATE_LABEL: Record<VoiceOrbState, string> = {
-  idle: "Ready · Press Space or say Hello Niko",
-  listening: "Listening… speak naturally",
-  thinking: "Interpreting clinical intent…",
-  working: "Applying chart update…",
-  confirmed: "Committed cleanly",
-  canceled: "Canceled",
+interface OrbPalette {
+  rim: string;
+  cyanAccent: string;
+  body: string;
+  pinch: string;
+  glow: string;
+}
+
+const STATE_PALETTES: Record<VoiceOrbState, OrbPalette> = {
+  idle: {
+    rim: "rgba(34, 91, 255, 0.55)",
+    cyanAccent: "#38BDF8",
+    body: "#225BFF",
+    pinch: "#F8F4ED",
+    glow: "rgba(34, 91, 255, 0.24)",
+  },
+  listening: {
+    rim: "rgba(56, 189, 248, 0.85)",
+    cyanAccent: "#67E8F9",
+    body: "#225BFF",
+    pinch: "#FFFFFF",
+    glow: "rgba(56, 189, 248, 0.36)",
+  },
+  thinking: {
+    rim: "rgba(96, 165, 250, 0.78)",
+    cyanAccent: "#93C5FD",
+    body: "#1D4ED8",
+    pinch: "#FEF08A",
+    glow: "rgba(34, 91, 255, 0.34)",
+  },
+  working: {
+    rim: "rgba(34, 91, 255, 0.88)",
+    cyanAccent: "#38BDF8",
+    body: "#1E40AF",
+    pinch: "#FFFFFF",
+    glow: "rgba(34, 91, 255, 0.42)",
+  },
+  confirmed: {
+    rim: "rgba(16, 185, 129, 0.85)",
+    cyanAccent: "#6EE7B7",
+    body: "#10B981",
+    pinch: "#ECFDF5",
+    glow: "rgba(16, 185, 129, 0.32)",
+  },
+  canceled: {
+    rim: "rgba(239, 68, 68, 0.75)",
+    cyanAccent: "#FCA5A5",
+    body: "#DC2626",
+    pinch: "#FEE2E2",
+    glow: "rgba(239, 68, 68, 0.26)",
+  },
 };
 
-const QUICK_PROMPTS = [
+const QUICK_PHRASES_CONSULT = [
   "Decrease Metformin from 500 to 200",
   "BP 122/78 pulse 74",
   "Next patient",
 ];
 
+const QUICK_PHRASES_CLINIC = [
+  "Start consultation",
+  "Open schedule",
+  "Waiting room TV",
+];
+
 export function VoiceOrb({
-  scope,
-  onScopeChange,
+  currentSection,
   activePatientName,
   patientAllergies,
   activeMedications,
   voiceEntitled,
+  sidebarOffsetPx,
   onUpgradeRequest,
   onExecuteAction,
   onUndoLast,
 }: VoiceOrbProps) {
   const [orbState, setOrbState] = useState<VoiceOrbState>("idle");
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState("");
   const [manualInput, setManualInput] = useState("");
   const [staged, setStaged] = useState<ParsedVoiceCommand | null>(null);
@@ -100,12 +150,16 @@ export function VoiceOrb({
     summary: string;
   } | null>(null);
   const [speechSupported, setSpeechSupported] = useState(false);
-  const [isRendered, setIsRendered] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [isRendered, setIsRendered] = useState(true);
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const levelRef = useRef<number>(0);
+  const mouseRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
+  const levelRef = useRef(0);
+  const timeRef = useRef(0);
+  const lastFrameMsRef = useRef<number | null>(null);
+
   const activeRecRef = useRef<SpeechRecognitionLike | null>(null);
   const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -113,6 +167,7 @@ export function VoiceOrb({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const stateTimerRef = useRef<number | null>(null);
   const orbStateRef = useRef<VoiceOrbState>("idle");
+
   useEffect(() => {
     orbStateRef.current = orbState;
   }, [orbState]);
@@ -140,30 +195,25 @@ export function VoiceOrb({
     };
   }, [getSpeechCtor]);
 
-  // Modern Web Guidance: pause harmonic canvas animations when container is skipped or tab hidden.
+  // Modern Web Guidance: pause canvas particle loop if tab is hidden or element is skipped.
   useEffect(() => {
-    const el = stageRef.current;
+    const el = dockRef.current;
     if (!el) return;
 
-    const onVisibilityChange = () => {
-      setIsRendered(!document.hidden);
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    const onVisibility = () => setIsRendered(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
 
-    const onContentVisibility = (event: Event) => {
-      const cvEvent = event as Event & { skipped?: boolean };
-      if (typeof cvEvent.skipped === "boolean") {
-        setIsRendered(!cvEvent.skipped && !document.hidden);
+    const onCv = (event: Event) => {
+      const ev = event as Event & { skipped?: boolean };
+      if (typeof ev.skipped === "boolean") {
+        setIsRendered(!ev.skipped && !document.hidden);
       }
     };
-    el.addEventListener("contentvisibilityautostatechange", onContentVisibility);
+    el.addEventListener("contentvisibilityautostatechange", onCv);
 
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      el.removeEventListener(
-        "contentvisibilityautostatechange",
-        onContentVisibility
-      );
+      document.removeEventListener("visibilitychange", onVisibility);
+      el.removeEventListener("contentvisibilityautostatechange", onCv);
     };
   }, []);
 
@@ -196,7 +246,7 @@ export function VoiceOrb({
       src.connect(analyser);
       analyserRef.current = analyser;
     } catch {
-      // Microphone permission may be declined; acoustic orb modulates gently without erroring.
+      // Fallback cadence animation runs if microphone is unavailable.
     }
   }, []);
 
@@ -208,7 +258,7 @@ export function VoiceOrb({
       stateTimerRef.current = window.setTimeout(() => {
         const parsed = parseClinicalVoiceCommand({
           transcript: rawTranscript,
-          preferredScope: scope,
+          currentSection,
           activePatientName,
           patientAllergies,
           activeMedications,
@@ -217,22 +267,23 @@ export function VoiceOrb({
         if (parsed.action?.kind === "CANCEL_VOICE") {
           setStaged(null);
           setLiveTranscript("");
+          setComposerOpen(false);
           setOrbState("canceled");
           stateTimerRef.current = window.setTimeout(
             () => setOrbState("idle"),
-            1100
+            1000
           );
           return;
         }
 
         setStaged(parsed);
         setOrbState("idle");
-      }, 220);
+      }, 240);
     },
-    [scope, activePatientName, patientAllergies, activeMedications]
+    [currentSection, activePatientName, patientAllergies, activeMedications]
   );
 
-  const cancelListening = useCallback(() => {
+  const cancelAll = useCallback(() => {
     if (stateTimerRef.current) window.clearTimeout(stateTimerRef.current);
     try {
       activeRecRef.current?.abort();
@@ -243,8 +294,9 @@ export function VoiceOrb({
     stopAudioMeter();
     setStaged(null);
     setLiveTranscript("");
+    setComposerOpen(false);
     setOrbState("canceled");
-    stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1150);
+    stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1100);
   }, [stopAudioMeter]);
 
   const stopListeningAndParse = useCallback(
@@ -275,12 +327,15 @@ export function VoiceOrb({
     void startAudioMeter();
 
     const SpeechCtor = getSpeechCtor();
-    if (!SpeechCtor) return;
+    if (!SpeechCtor) {
+      setComposerOpen(true);
+      return;
+    }
 
     try {
       wakeRecRef.current?.abort();
     } catch {
-      // pause wake listener during active capture
+      // pause wake detector cleanly
     }
 
     const rec = new SpeechCtor();
@@ -307,6 +362,7 @@ export function VoiceOrb({
       stopAudioMeter();
       if (orbStateRef.current === "listening") {
         setOrbState("idle");
+        setComposerOpen(true);
       }
     };
     rec.onend = () => {
@@ -322,13 +378,13 @@ export function VoiceOrb({
     } catch {
       stopAudioMeter();
       setOrbState("idle");
+      setComposerOpen(true);
     }
   }, [getSpeechCtor, startAudioMeter, stopAudioMeter, stopListeningAndParse]);
 
   const confirmStaged = useCallback(async () => {
     if (!staged?.action) return;
-    const isPatientWrite = staged.action.scope === "PATIENT";
-    if (!voiceEntitled && isPatientWrite) {
+    if (!voiceEntitled && staged.action.scope === "PATIENT") {
       onUpgradeRequest();
       return;
     }
@@ -341,20 +397,21 @@ export function VoiceOrb({
       }
       setStaged(null);
       setLiveTranscript("");
+      setComposerOpen(false);
       setOrbState("confirmed");
-      stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1350);
+      stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1300);
     } else {
       setOrbState("canceled");
-      stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1350);
+      stateTimerRef.current = window.setTimeout(() => setOrbState("idle"), 1200);
     }
   }, [onExecuteAction, onUpgradeRequest, staged, voiceEntitled]);
 
-  // Global Spacebar to toggle acoustic capture & Escape to cancel cleanly.
+  // Global Space to speak, Escape to cancel.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       const target = e.target as HTMLElement | null;
-      const isTextField =
+      const inField =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
@@ -365,15 +422,16 @@ export function VoiceOrb({
         if (
           orbStateRef.current !== "idle" ||
           staged !== null ||
+          composerOpen ||
           liveTranscript.length > 0
         ) {
           e.preventDefault();
-          cancelListening();
+          cancelAll();
         }
         return;
       }
 
-      if (e.code === "Space" && !isTextField && !e.repeat) {
+      if (e.code === "Space" && !inField && !e.repeat) {
         e.preventDefault();
         if (orbStateRef.current === "listening") {
           stopListeningAndParse();
@@ -382,18 +440,18 @@ export function VoiceOrb({
         }
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    cancelListening,
+    cancelAll,
+    composerOpen,
     liveTranscript.length,
     staged,
     startListening,
     stopListeningAndParse,
   ]);
 
-  // Continuous low-power Wake Word Detector ("Hello Niko" / "Only Niko").
+  // Hands-free "Hello Niko" / "Only Niko" continuous wake listener.
   useEffect(() => {
     if (!wakeWordEnabled) {
       try {
@@ -418,23 +476,19 @@ export function VoiceOrb({
       const idx = event.resultIndex;
       const latestResult = event.results[idx];
       if (!latestResult) return;
-      const phrase = latestResult[0].transcript;
-      const { wakeTriggered, remainder } = stripWakeWordPrefix(phrase);
+      const { wakeTriggered, remainder } = stripWakeWordPrefix(
+        latestResult[0].transcript
+      );
       if (!wakeTriggered) return;
 
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
       if (remainder.length > 5 && latestResult.isFinal) {
-        try {
-          rec.stop();
-        } catch {
-          // ignore
-        }
         evaluateCommand(remainder);
       } else {
-        try {
-          rec.stop();
-        } catch {
-          // ignore
-        }
         startListening();
       }
     };
@@ -464,105 +518,253 @@ export function VoiceOrb({
         // ignore
       }
     };
-  }, [wakeWordEnabled, orbState, getSpeechCtor, evaluateCommand, startListening]);
+  }, [
+    wakeWordEnabled,
+    orbState,
+    getSpeechCtor,
+    evaluateCommand,
+    startListening,
+  ]);
 
-  // Harmonic fluid field renderer inside <canvas> — pauses completely in idle or hidden.
+  // Parametric 3D Volumetric Particle & Harmonic Ribbon Sphere Renderer.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
+    const orbSize = 78;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const size = 128;
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.width = orbSize * dpr;
+    canvas.height = orbSize * dpr;
 
-    const drawStatic = () => {
-      ctx.clearRect(0, 0, size, size);
-      const cx = size / 2;
-      const cy = size / 2;
-      const grad = ctx.createRadialGradient(cx, cy - 8, 6, cx, cy, 48);
-      if (orbState === "confirmed") {
-        grad.addColorStop(0, "rgba(16, 185, 129, 0.35)");
-        grad.addColorStop(1, "rgba(16, 185, 129, 0.04)");
-      } else if (orbState === "canceled") {
-        grad.addColorStop(0, "rgba(220, 38, 38, 0.28)");
-        grad.addColorStop(1, "rgba(220, 38, 38, 0.02)");
-      } else {
-        grad.addColorStop(0, "rgba(34, 91, 255, 0.28)");
-        grad.addColorStop(1, "rgba(34, 91, 255, 0.03)");
-      }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 46, 0, Math.PI * 2);
-      ctx.fill();
-    };
-
-    if (orbState === "idle" || reducedMotion || !isRendered) {
-      drawStatic();
-      return;
-    }
-
-    let rafId = 0;
+    const rows = 36;
+    const pointsPerRow = 74;
     const freqData = new Uint8Array(64);
-    const startMs = performance.now();
+    let rafId = 0;
 
-    const tick = (now: number) => {
-      const t = (now - startMs) * 0.001;
-      ctx.clearRect(0, 0, size, size);
-      const cx = size / 2;
-      const cy = size / 2;
-
-      if (analyserRef.current && orbState === "listening") {
-        analyserRef.current.getByteFrequencyData(freqData);
-        let sum = 0;
-        for (let i = 0; i < freqData.length; i++) sum += freqData[i];
-        const rawLevel = sum / (freqData.length * 255);
-        levelRef.current = levelRef.current * 0.72 + rawLevel * 0.28;
-      } else if (orbState === "listening") {
-        levelRef.current = 0.22 + 0.14 * Math.sin(t * 4.5);
-      } else if (orbState === "thinking" || orbState === "working") {
-        levelRef.current = 0.34;
-      } else {
-        levelRef.current = levelRef.current * 0.85;
+    const renderFrame = (timestamp: number) => {
+      if (!isRendered) {
+        lastFrameMsRef.current = timestamp;
+        rafId = window.requestAnimationFrame(renderFrame);
+        return;
       }
 
-      const amp = orbState === "canceled" ? 1.5 : 3 + levelRef.current * 14;
-      const rings = orbState === "thinking" ? 4 : 3;
+      if (lastFrameMsRef.current === null) lastFrameMsRef.current = timestamp;
+      const dt = Math.min((timestamp - lastFrameMsRef.current) / 1000, 0.064);
+      lastFrameMsRef.current = timestamp;
 
-      for (let r = 0; r < rings; r++) {
-        ctx.beginPath();
-        const baseR = 34 + r * 6;
-        const speed = orbState === "thinking" ? 4.2 + r : 2.1 + r * 0.7;
-        for (let a = 0; a <= 64; a++) {
-          const theta = (a / 64) * Math.PI * 2;
-          const wave =
-            Math.sin(theta * (3 + r) + t * speed) * amp * (1 - r * 0.2) +
-            Math.cos(theta * 2 - t * 1.9) * (amp * 0.4);
-          const rad = baseR + wave;
-          const x = cx + Math.cos(theta) * rad;
-          const y = cy + Math.sin(theta) * rad;
-          if (a === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        if (orbState === "confirmed") {
-          ctx.strokeStyle = `rgba(16, 185, 129, ${0.65 - r * 0.16})`;
-        } else if (orbState === "canceled") {
-          ctx.strokeStyle = `rgba(220, 38, 38, ${0.5 - r * 0.14})`;
+      const palette = STATE_PALETTES[orbState];
+      let speedMod = 0.65;
+      let ampMod = 0.88;
+      let pinchEnergy = 0.95;
+
+      if (orbState === "listening") {
+        if (analyserRef.current) {
+          analyserRef.current.getByteFrequencyData(freqData);
+          let sum = 0;
+          for (let i = 0; i < freqData.length; i++) sum += freqData[i];
+          const norm = sum / (freqData.length * 255);
+          levelRef.current = levelRef.current * 0.72 + norm * 0.28;
         } else {
-          ctx.strokeStyle = `rgba(34, 91, 255, ${0.72 - r * 0.18})`;
+          levelRef.current =
+            0.25 + 0.22 * Math.sin(timestamp * 0.008) * Math.sin(timestamp * 0.0034);
         }
-        ctx.lineWidth = r === 0 ? 2 : 1.25;
-        ctx.stroke();
+        speedMod = 1.05;
+        ampMod = 1.1 + levelRef.current * 1.4;
+        pinchEnergy = 1.2;
+      } else if (orbState === "thinking") {
+        speedMod = 1.75;
+        ampMod = 0.95;
+        pinchEnergy = 1.5;
+      } else if (orbState === "working") {
+        speedMod = 1.4;
+        ampMod = 1.25;
+        pinchEnergy = 1.35;
+      } else if (orbState === "confirmed") {
+        speedMod = 0.8;
+        ampMod = 0.72;
+        pinchEnergy = 1.3;
+      } else if (orbState === "canceled") {
+        speedMod = 0.25;
+        ampMod = 0.4;
+        pinchEnergy = 0.6;
+      } else {
+        levelRef.current *= 0.85;
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      if (!reducedMotion) {
+        timeRef.current += dt * speedMod;
+      }
+      const t = timeRef.current;
+
+      mouseRef.current.x +=
+        (mouseRef.current.targetX - mouseRef.current.x) * 0.08;
+      mouseRef.current.y +=
+        (mouseRef.current.targetY - mouseRef.current.y) * 0.08;
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, orbSize, orbSize);
+
+      const cx = orbSize / 2;
+      const cy = orbSize / 2;
+      const R = orbSize * 0.43;
+
+      // Dark obsidian inner core backdrop makes the cobalt particle sheet gleam cleanly.
+      const sphereBg = ctx.createRadialGradient(
+        cx - R * 0.25,
+        cy - R * 0.28,
+        R * 0.08,
+        cx,
+        cy,
+        R
+      );
+      sphereBg.addColorStop(0, "rgba(28, 36, 56, 0.96)");
+      sphereBg.addColorStop(0.75, "rgba(12, 16, 26, 0.98)");
+      sphereBg.addColorStop(1, "rgba(9, 12, 19, 1)");
+      ctx.fillStyle = sphereBg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ambient backlight halo
+      const bgGlow = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.18);
+      bgGlow.addColorStop(0, palette.glow);
+      bgGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = bgGlow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer specular rim ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+
+      // 3D Parametric Harmonic Sheet
+      const rotY = t * 0.34 + mouseRef.current.x;
+      const rotX = Math.sin(t * 0.2) * 0.24 + mouseRef.current.y;
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+      const perspective = 210;
+      const focalPhase = (t * 0.52) % (Math.PI * 2);
+
+      ctx.globalCompositeOperation = "lighter";
+
+      for (let rIdx = 0; rIdx < rows; rIdx++) {
+        const wOffset = (rIdx / (rows - 1) - 0.5) * 2;
+        const isCyanRail = wOffset < -0.6;
+        const isRimRail = wOffset > 0.6;
+
+        for (let pIdx = 0; pIdx < pointsPerRow; pIdx++) {
+          const u = (pIdx / pointsPerRow) * Math.PI * 2;
+          const angleDiff = Math.atan2(
+            Math.sin(u - focalPhase),
+            Math.cos(u - focalPhase)
+          );
+          const pinch = Math.exp(-((angleDiff * 3.1) ** 2)) * pinchEnergy;
+
+          const theta = u + t * 0.2;
+          const sCurve =
+            0.68 * Math.cos(u + t * 0.28) + 0.24 * Math.sin(2 * u - t * 0.42);
+          const basePhi = Math.PI * 0.5 + sCurve * ampMod;
+          const spread =
+            wOffset *
+            0.42 *
+            (0.35 + 0.65 * Math.sin(u + t * 0.3) ** 2) *
+            (1 - pinch * 0.82);
+
+          const phi = basePhi + spread;
+          const rDist = R * (0.9 - pinch * 0.24);
+
+          const x0 = rDist * Math.sin(phi) * Math.cos(theta);
+          const y0 = rDist * Math.cos(phi);
+          const z0 = rDist * Math.sin(phi) * Math.sin(theta);
+
+          const x1 = x0 * cosY + z0 * sinY;
+          const z1 = -x0 * sinY + z0 * cosY;
+          const y1 = y0 * cosX - z1 * sinX;
+          const z2 = y0 * sinX + z1 * cosX;
+
+          const f = perspective / (perspective + z2);
+          const px = cx + x1 * f;
+          const py = cy + y1 * f;
+          const depthNorm = Math.max(0, Math.min(1, (z2 + R) / (R * 2)));
+
+          let pColor = palette.body;
+          let pAlpha = 0.22 + depthNorm * 0.4;
+          let pSize = 0.9;
+
+          if (pinch > 0.4) {
+            pColor = palette.pinch;
+            pAlpha = Math.min(1, 0.55 + pinch * 0.45);
+            pSize = 1.25;
+          } else if (isCyanRail) {
+            pColor = palette.cyanAccent;
+            pAlpha = 0.28 + depthNorm * 0.46;
+            pSize = 1;
+          } else if (isRimRail) {
+            pColor = palette.rim;
+            pAlpha = 0.24 + depthNorm * 0.35;
+          }
+
+          ctx.fillStyle = pColor;
+          ctx.globalAlpha = pAlpha;
+          ctx.fillRect(px - pSize * 0.5, py - pSize * 0.5, pSize, pSize);
+        }
+      }
+
+      // Luminous Caustic Pinch Hotspot
+      const fSCurve =
+        0.68 * Math.cos(focalPhase + t * 0.28) +
+        0.24 * Math.sin(2 * focalPhase - t * 0.42);
+      const fPhi = Math.PI * 0.5 + fSCurve * ampMod;
+      const fTheta = focalPhase + t * 0.2;
+      const fR = R * 0.66;
+      const fx0 = fR * Math.sin(fPhi) * Math.cos(fTheta);
+      const fy0 = fR * Math.cos(fPhi);
+      const fz0 = fR * Math.sin(fPhi) * Math.sin(fTheta);
+      const fx1 = fx0 * cosY + fz0 * sinY;
+      const fz1 = -fx0 * sinY + fz0 * cosY;
+      const fy1 = fy0 * cosX - fz1 * sinX;
+      const fz2 = fy0 * sinX + fz1 * cosX;
+      const ff = perspective / (perspective + fz2);
+      const fpx = cx + fx1 * ff;
+      const fpy = cy + fy1 * ff;
+
+      const flare = ctx.createRadialGradient(fpx, fpy, 0, fpx, fpy, R * 0.32);
+      flare.addColorStop(0, palette.pinch);
+      flare.addColorStop(0.45, palette.cyanAccent);
+      flare.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = flare;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(fpx, fpy, R * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Top glass specular crescent
+      ctx.globalCompositeOperation = "source-over";
+      const gloss = ctx.createLinearGradient(cx, cy - R, cx, cy);
+      gloss.addColorStop(0, "rgba(255,255,255,0.28)");
+      gloss.addColorStop(0.6, "rgba(255,255,255,0)");
+      ctx.fillStyle = gloss;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - R * 0.44, R * 0.62, R * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    rafId = window.requestAnimationFrame(renderFrame);
     return () => window.cancelAnimationFrame(rafId);
   }, [isRendered, orbState, reducedMotion]);
 
@@ -575,276 +777,298 @@ export function VoiceOrb({
     evaluateCommand(cleaned);
   };
 
+  const inPatientContext =
+    currentSection === "consult" && Boolean(activePatientName);
+
+  const contextHint =
+    orbState === "listening"
+      ? liveTranscript || "Listening… speak naturally"
+      : orbState === "thinking"
+        ? "Resolving intent…"
+        : orbState === "working"
+          ? "Applying update…"
+          : orbState === "confirmed"
+            ? "Committed"
+            : orbState === "canceled"
+              ? "Canceled"
+              : inPatientContext
+                ? `${activePatientName} · Space or “Hello Niko”`
+                : "Clinic voice · Space or “Hello Niko”";
+
+  const quickPhrases = inPatientContext
+    ? QUICK_PHRASES_CONSULT
+    : QUICK_PHRASES_CLINIC;
+
   return (
-    <section
-      ref={stageRef}
-      aria-label="Acoustic Voice Copilot"
-      className="rounded-2xl border border-rule bg-surface p-4 flex flex-col gap-3.5"
-      style={{
-        contentVisibility: "auto",
-        containIntrinsicSize: "auto 320px",
-      }}
+    <div
+      ref={dockRef}
+      style={
+        {
+          "--dock-offset": `${sidebarOffsetPx / 2}px`,
+          contentVisibility: "auto",
+          containIntrinsicSize: "auto 96px",
+        } as React.CSSProperties
+      }
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 md:translate-x-[calc(-50%+var(--dock-offset))] z-40 w-[calc(100%-24px)] max-w-[540px] flex flex-col items-center gap-2.5 pointer-events-none print:hidden transition-all duration-200 ease-out"
     >
-      {/* Header + Scope Control */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`h-2 w-2 rounded-full shrink-0 transition-colors duration-200 ${
-              orbState === "listening" || orbState === "working"
-                ? "bg-brand"
-                : orbState === "confirmed"
-                  ? "bg-emerald-500"
-                  : orbState === "canceled"
-                    ? "bg-red-500"
-                    : "bg-ink/25"
-            }`}
-          />
-          <span className="text-[13px] font-semibold text-ink truncate">
-            Voice Copilot
-          </span>
-        </div>
+      {/* Expanded Staged Confirmation / Typing Sheet */}
+      {(staged || composerOpen || lastUndo) && (
+        <div className="w-full rounded-2xl bg-[#11151E]/95 text-white border border-white/14 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(12,15,22,0.55)] p-3.5 flex flex-col gap-2.5 pointer-events-auto">
+          {staged && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      staged.scope === "PATIENT" ? "bg-[#225BFF]" : "bg-[#38BDF8]"
+                    }`}
+                  />
+                  <span className="text-[11.5px] font-medium text-white/75">
+                    {staged.scope === "PATIENT"
+                      ? `Patient chart · ${activePatientName ?? "Active"}`
+                      : "Clinic workspace command"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelAll}
+                  aria-label="Cancel staged voice action"
+                  className="text-white/55 hover:text-white p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => setWakeWordEnabled((v) => !v)}
-          aria-pressed={wakeWordEnabled}
-          disabled={!speechSupported}
-          title={
-            speechSupported
-              ? 'Toggle hands-free "Hello Niko" / "Only Niko" wake phrase'
-              : "Wake word requires a Web Speech compatible browser"
-          }
-          className={`h-7 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors duration-150 ${
-            wakeWordEnabled
-              ? "bg-brand text-white"
-              : "bg-recessed text-muted hover:text-ink disabled:opacity-45"
-          }`}
-        >
-          <Volume2 className="h-3 w-3" strokeWidth={1.8} />
-          <span>{wakeWordEnabled ? "Wake active" : "Hello Niko"}</span>
-        </button>
-      </div>
+              <p className="text-[13.5px] font-medium text-white leading-snug">
+                {staged.action ? staged.action.summary : staged.hint}
+              </p>
 
-      {/* Explicit Scope Selector */}
-      <div
-        role="group"
-        aria-label="Command execution scope"
-        className="grid grid-cols-2 p-1 rounded-xl bg-recessed gap-1"
-      >
-        <button
-          type="button"
-          onClick={() => onScopeChange("PATIENT")}
-          className={`h-7 rounded-lg text-[12px] font-medium px-2 truncate transition-all duration-150 ${
-            scope === "PATIENT"
-              ? "bg-surface text-ink shadow-xs"
-              : "text-muted hover:text-ink"
-          }`}
-        >
-          {activePatientName
-            ? `Patient · ${activePatientName.split(" ")[0]}`
-            : "This patient"}
-        </button>
-        <button
-          type="button"
-          onClick={() => onScopeChange("GLOBAL")}
-          className={`h-7 rounded-lg text-[12px] font-medium px-2 truncate transition-all duration-150 ${
-            scope === "GLOBAL"
-              ? "bg-surface text-ink shadow-xs"
-              : "text-muted hover:text-ink"
-          }`}
-        >
-          Whole clinic
-        </button>
-      </div>
+              {staged.allergyConflict && (
+                <div className="flex items-start gap-2 rounded-xl bg-red-500/18 border border-red-400/35 px-3 py-2 text-[12px] text-red-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{staged.allergyConflict}</span>
+                </div>
+              )}
 
-      {/* Sculptural Acoustic Microphone Orb */}
-      <div className="flex flex-col items-center justify-center py-2">
-        <div className="relative flex items-center justify-center h-[128px] w-[128px]">
-          <canvas
-            ref={canvasRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-[128px] w-[128px]"
-          />
-
-          <button
-            type="button"
-            onClick={() =>
-              orbState === "listening"
-                ? stopListeningAndParse()
-                : startListening()
-            }
-            aria-label={
-              orbState === "listening"
-                ? "Finish voice instruction"
-                : "Activate voice copilot"
-            }
-            className={`relative z-10 h-[76px] w-[76px] rounded-full flex items-center justify-center border transition-transform duration-200 active:scale-95 ${
-              orbState === "listening"
-                ? "bg-brand border-brand text-white shadow-[0_12px_32px_-8px_rgba(34,91,255,0.65)] scale-[1.04]"
-                : orbState === "thinking" || orbState === "working"
-                  ? "bg-ink border-ink text-surface scale-[0.98]"
-                  : orbState === "confirmed"
-                    ? "bg-emerald-600 border-emerald-600 text-white"
-                    : orbState === "canceled"
-                      ? "bg-red-600/12 border-red-500/40 text-red-600 scale-95"
-                      : "bg-surface border-rule text-ink hover:border-brand/50 shadow-[0_8px_24px_-12px_rgba(15,17,21,0.22)]"
-            }`}
-          >
-            {orbState === "confirmed" ? (
-              <Check className="h-6 w-6" strokeWidth={2} />
-            ) : orbState === "canceled" ? (
-              <MicOff className="h-6 w-6" strokeWidth={1.75} />
-            ) : orbState === "thinking" || orbState === "working" ? (
-              <Sparkles className="h-6 w-6 animate-pulse" strokeWidth={1.75} />
-            ) : (
-              <Mic className="h-6 w-6" strokeWidth={1.8} />
-            )}
-          </button>
-        </div>
-
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-[12px] text-muted text-center mt-1 px-2"
-        >
-          {liveTranscript ? `“${liveTranscript}”` : STATE_LABEL[orbState]}
-        </p>
-
-        <div className="flex items-center gap-2 mt-1.5 text-[11px] text-muted tabular-nums">
-          <kbd className="px-1.5 py-0.5 rounded bg-recessed border border-rule text-[10.5px]">
-            Space
-          </kbd>
-          <span>Speak</span>
-          <span className="opacity-35">·</span>
-          <kbd className="px-1.5 py-0.5 rounded bg-recessed border border-rule text-[10.5px]">
-            Esc
-          </kbd>
-          <span>Cancel</span>
-        </div>
-      </div>
-
-      {/* Staged Clinical Action Confirmation Card */}
-      {staged && (
-        <div
-          className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
-            staged.allergyConflict
-              ? "border-red-500/45 bg-red-500/6"
-              : "border-brand/30 bg-ice/60"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface text-ink border border-rule">
-              {staged.scope === "PATIENT" ? "Patient chart edit" : "Clinic action"}
-            </span>
-            <button
-              type="button"
-              onClick={cancelListening}
-              aria-label="Discard staged voice action"
-              className="text-muted hover:text-ink p-0.5"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <p className="text-[12.5px] font-medium text-ink leading-snug">
-            {staged.action ? staged.action.summary : staged.hint}
-          </p>
-
-          {staged.allergyConflict && (
-            <div className="flex items-start gap-2 rounded-lg bg-red-500/12 px-2.5 py-2 text-[11.5px] text-red-700 dark:text-red-300">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-              <span>{staged.allergyConflict}</span>
+              {staged.action && (
+                <div className="flex items-center gap-2 pt-0.5">
+                  {!voiceEntitled && staged.action.scope === "PATIENT" ? (
+                    <button
+                      type="button"
+                      onClick={onUpgradeRequest}
+                      className="flex-1 h-8 rounded-full bg-[#225BFF] text-white text-[12.5px] font-medium px-4 hover:opacity-92 transition-opacity"
+                    >
+                      Upgrade to Pro to execute voice edits
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void confirmStaged()}
+                      className="flex-1 h-8 rounded-full bg-[#225BFF] text-white text-[12.5px] font-medium px-4 inline-flex items-center justify-center gap-1.5 hover:opacity-92 transition-opacity"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>
+                        {staged.allergyConflict ? "Override & apply" : "Confirm"}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={cancelAll}
+                    className="h-8 px-3.5 rounded-full bg-white/10 hover:bg-white/16 text-[12.5px] font-medium text-white/85"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {staged.action && (
-            <div className="flex items-center gap-2 pt-0.5">
-              {!voiceEntitled && staged.action.scope === "PATIENT" ? (
+          {composerOpen && (
+            <div className="flex flex-col gap-2">
+              <form onSubmit={handleManualSubmit} className="relative">
+                <label htmlFor="voice-dock-input" className="sr-only">
+                  Enter clinical or clinic command
+                </label>
+                <input
+                  id="voice-dock-input"
+                  autoFocus
+                  type="text"
+                  value={manualInput}
+                  onChange={(e) => setManualInput(e.target.value)}
+                  placeholder={
+                    inPatientContext
+                      ? `Command for ${activePatientName} or clinic…`
+                      : "Say or type clinic command (e.g. Start consultation)…"
+                  }
+                  className="w-full h-9 pl-3.5 pr-9 rounded-xl bg-white/8 border border-white/14 text-[13px] text-white placeholder:text-white/45 focus:outline-none focus:border-white/35"
+                />
                 <button
-                  type="button"
-                  onClick={onUpgradeRequest}
-                  className="flex-1 h-8 rounded-full bg-brand text-white text-[12px] font-medium px-3 hover:opacity-92 transition-opacity"
+                  type="submit"
+                  aria-label="Run command"
+                  className="absolute right-1.5 top-1.5 h-6 w-6 rounded-lg bg-[#225BFF] text-white inline-flex items-center justify-center"
                 >
-                  Unlock Pro to execute
+                  <CornerDownLeft className="h-3 w-3" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void confirmStaged()}
-                  className="flex-1 h-8 rounded-full bg-ink text-surface text-[12px] font-medium px-3 inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>
-                    {staged.allergyConflict ? "Override & Apply" : "Confirm"}
-                  </span>
-                </button>
-              )}
+              </form>
+
+              <div className="flex flex-wrap gap-1.5">
+                {quickPhrases.map((phrase) => (
+                  <button
+                    key={phrase}
+                    type="button"
+                    onClick={() => {
+                      setLiveTranscript(phrase);
+                      evaluateCommand(phrase);
+                    }}
+                    className="text-[11px] px-2.5 py-1 rounded-full bg-white/8 hover:bg-white/14 text-white/75 hover:text-white transition-colors"
+                  >
+                    {phrase}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {lastUndo && onUndoLast && !staged && (
+            <div className="flex items-center justify-between gap-2 text-[11.5px] text-white/70">
+              <span className="truncate">{lastUndo.summary}</span>
               <button
                 type="button"
-                onClick={cancelListening}
-                className="h-8 px-3 rounded-full bg-surface border border-rule text-[12px] font-medium text-muted hover:text-ink"
+                onClick={async () => {
+                  await onUndoLast(lastUndo.logId);
+                  setLastUndo(null);
+                }}
+                className="shrink-0 inline-flex items-center gap-1 font-medium text-[#60A5FA] hover:underline"
               >
-                Cancel
+                <RotateCcw className="h-3 w-3" />
+                <span>Undo</span>
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* Keyboard fallback & instant phrase input */}
-      <form onSubmit={handleManualSubmit} className="relative">
-        <label htmlFor="voice-command-fallback" className="sr-only">
-          Type a voice command or instruction
-        </label>
-        <input
-          id="voice-command-fallback"
-          type="text"
-          value={manualInput}
-          onChange={(e) => setManualInput(e.target.value)}
-          placeholder="Type command (e.g. Decrease Metformin 500 to 200)"
-          className="w-full h-9 pl-3 pr-9 rounded-xl bg-recessed border border-transparent text-[12.5px] text-ink placeholder:text-muted/75 focus:outline-none focus:border-ink/25"
-        />
+      {/* Sleek Bottom-Center Dynamic Hardware Pill + Levitating 3D Volumetric Sphere */}
+      <div
+        role="region"
+        aria-label="Niko Voice Dock"
+        className="relative h-[58px] pl-3.5 pr-2.5 rounded-full bg-[#11151E]/92 dark:bg-[#161B26]/95 border border-white/14 backdrop-blur-2xl shadow-[0_20px_50px_-10px_rgba(12,15,22,0.45)] flex items-center gap-3 pointer-events-auto"
+      >
+        {/* Protruding 3D Parametric Particle Sphere */}
         <button
-          type="submit"
-          aria-label="Run voice instruction"
-          className="absolute right-1.5 top-1.5 h-6 w-6 rounded-lg bg-surface text-ink inline-flex items-center justify-center border border-rule hover:bg-ice"
+          type="button"
+          onClick={() =>
+            orbState === "listening"
+              ? stopListeningAndParse()
+              : startListening()
+          }
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+            const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+            mouseRef.current.targetX = Math.max(-1, Math.min(1, nx)) * 0.45;
+            mouseRef.current.targetY = Math.max(-1, Math.min(1, ny)) * 0.45;
+          }}
+          onPointerLeave={() => {
+            mouseRef.current.targetX = 0;
+            mouseRef.current.targetY = 0;
+          }}
+          aria-label={
+            orbState === "listening"
+              ? "Finish speaking"
+              : "Activate Niko voice orb (Space)"
+          }
+          className={`relative -mt-3 -ml-1.5 h-[78px] w-[78px] shrink-0 rounded-full flex items-center justify-center transition-transform duration-200 active:scale-95 ${
+            orbState === "listening" ? "scale-[1.06]" : "hover:scale-[1.03]"
+          }`}
         >
-          <CornerDownLeft className="h-3 w-3" />
+          <canvas
+            ref={canvasRef}
+            aria-hidden="true"
+            className="h-[78px] w-[78px] block pointer-events-none"
+          />
+          {orbState === "confirmed" ? (
+            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <Check className="h-5 w-5 text-emerald-300" strokeWidth={2.5} />
+            </span>
+          ) : orbState === "listening" ? (
+            <span className="absolute bottom-2.5 right-2.5 h-4 w-4 rounded-full bg-[#225BFF] border border-white/60 flex items-center justify-center pointer-events-none">
+              <Mic className="h-2.5 w-2.5 text-white" />
+            </span>
+          ) : null}
         </button>
-      </form>
 
-      <div className="flex flex-wrap gap-1.5">
-        {QUICK_PROMPTS.map((phrase) => (
-          <button
-            key={phrase}
-            type="button"
-            onClick={() => {
-              setLiveTranscript(phrase);
-              evaluateCommand(phrase);
-            }}
-            className="text-[11px] px-2.5 py-1 rounded-full bg-recessed hover:bg-secondary-pill text-muted hover:text-ink transition-colors truncate max-w-full"
+        {/* Live Context Whisper */}
+        <div
+          onClick={() =>
+            orbState === "listening"
+              ? stopListeningAndParse()
+              : startListening()
+          }
+          className="min-w-0 flex-1 pr-1 cursor-pointer"
+        >
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-[12.5px] font-medium text-white truncate max-w-[240px] sm:max-w-[290px]"
           >
-            {phrase}
-          </button>
-        ))}
-      </div>
-
-      {lastUndo && onUndoLast && (
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-rule text-[11.5px] text-muted">
-          <span className="truncate">{lastUndo.summary}</span>
-          <button
-            type="button"
-            onClick={async () => {
-              await onUndoLast(lastUndo.logId);
-              setLastUndo(null);
-            }}
-            className="shrink-0 inline-flex items-center gap-1 font-medium text-brand hover:underline"
-          >
-            <RotateCcw className="h-3 w-3" />
-            <span>Undo</span>
-          </button>
+            {contextHint}
+          </p>
         </div>
-      )}
-    </section>
+
+        {/* Minimal Hardware Controls */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setWakeWordEnabled((v) => !v)}
+            aria-pressed={wakeWordEnabled}
+            disabled={!speechSupported}
+            title={
+              speechSupported
+                ? 'Hands-free wake phrase ("Hello Niko" / "Only Niko")'
+                : "Web Speech recognition unavailable"
+            }
+            className={`h-8 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+              wakeWordEnabled
+                ? "bg-[#225BFF] text-white"
+                : "bg-white/8 text-white/75 hover:text-white disabled:opacity-35"
+            }`}
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">
+              {wakeWordEnabled ? "Wake on" : "Niko"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setComposerOpen((v) => !v)}
+            aria-expanded={composerOpen}
+            aria-label="Type a voice command"
+            title="Type command"
+            className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition-colors ${
+              composerOpen
+                ? "bg-white text-[#11151E]"
+                : "bg-white/8 text-white/75 hover:text-white"
+            }`}
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+          </button>
+
+          {(orbState !== "idle" || staged !== null) && (
+            <button
+              type="button"
+              onClick={cancelAll}
+              aria-label="Cancel (Escape)"
+              title="Cancel (Esc)"
+              className="h-8 w-8 rounded-full bg-red-500/20 text-red-300 hover:bg-red-500/30 inline-flex items-center justify-center"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
