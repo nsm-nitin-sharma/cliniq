@@ -16,8 +16,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const t0 = performance.now();
   const q = request.nextUrl.searchParams.get("q") ?? "";
   const { results, tier } = await searchDoctorsFast(q);
+  const elapsedMs = (performance.now() - t0).toFixed(2);
 
   return NextResponse.json(
     { results },
@@ -25,6 +27,7 @@ export async function GET(request: NextRequest) {
       headers: {
         "Cache-Control": "public, s-maxage=15, stale-while-revalidate=60",
         "X-Cliniq-Lookup-Tier": tier,
+        "Server-Timing": `lookup;dur=${elapsedMs}`,
       },
     }
   );

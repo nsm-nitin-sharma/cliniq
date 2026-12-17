@@ -46,28 +46,45 @@ export function ClinicDialog({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [authPending, setAuthPending] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const queryCacheRef = useRef<Map<string, SearchDoctorResult[]>>(new Map());
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!open || mode !== "search") return;
+    const normalized = query.trim().toLowerCase();
+    const cached = queryCacheRef.current.get(normalized);
+    if (cached) {
+      const raf = window.requestAnimationFrame(() => {
+        setResults(cached);
+        setSearching(false);
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSearching(true);
       try {
         const res = await fetch(
-          `/api/search/doctors?q=${encodeURIComponent(query.trim())}`,
+          `/api/search/doctors?q=${encodeURIComponent(normalized)}`,
           { signal: controller.signal }
         );
         if (res.ok) {
           const json = await res.json();
-          setResults(Array.isArray(json.results) ? json.results : []);
+          const hits = Array.isArray(json.results) ? json.results : [];
+          if (queryCacheRef.current.size >= 100) {
+            const oldest = queryCacheRef.current.keys().next().value;
+            if (oldest !== undefined) queryCacheRef.current.delete(oldest);
+          }
+          queryCacheRef.current.set(normalized, hits);
+          setResults(hits);
         }
       } catch {
         // ignore abort errors during rapid typing
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
-    }, query.trim() ? 180 : 0);
+    }, normalized ? 45 : 0);
 
     return () => {
       controller.abort();

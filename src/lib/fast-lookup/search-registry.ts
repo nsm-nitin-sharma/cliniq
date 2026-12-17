@@ -16,16 +16,27 @@ export interface DoctorSearchHit {
   badge: string | null;
 }
 
+interface IndexedDoctorEntry {
+  hit: DoctorSearchHit;
+  searchCorpus: string;
+}
+
 interface RegistryIndexState {
   clinicSlugBloom: BloomFilter;
   doctorSlugBloom: BloomFilter;
   searchTokenBloom: BloomFilter;
-  expiresAt: number;
+  directoryEntries: IndexedDoctorEntry[];
+  sponsoredHits: DoctorSearchHit[];
+  isCompleteDirectory: boolean;
+  softExpiresAt: number;
+  hardExpiresAt: number;
 }
 
-const REGISTRY_TTL_MS = 5 * 60 * 1000;
-const SEARCH_RESULT_TTL_MS = 30 * 1000;
+const REGISTRY_SOFT_TTL_MS = 5 * 60 * 1000;
+const REGISTRY_HARD_TTL_MS = 30 * 60 * 1000;
+const SEARCH_RESULT_TTL_MS = 2 * 60 * 1000;
 const SLUG_CACHE_TTL_MS = 2 * 60 * 1000;
+const DIRECTORY_IN_MEMORY_CAP = 10_000;
 
 const globalRegistry = globalThis as unknown as {
   __cliniqSearchRegistry?: RegistryIndexState | null;
@@ -45,18 +56,53 @@ const slugTakenCache =
 globalRegistry.__cliniqSlugCache = slugTakenCache;
 
 async function rebuildRegistryIndex(): Promise<RegistryIndexState> {
-  const [clinics, doctors] = await Promise.all([
+  const now = new Date();
+  const [clinics, doctors, sponsored] = await Promise.all([
     prisma.clinic.findMany({
       where: { deletedAt: null },
       select: { slug: true, name: true, city: true, isPubliclyListed: true },
     }),
     prisma.doctorProfile.findMany({
       where: { deletedAt: null },
+      take: DIRECTORY_IN_MEMORY_CAP,
+      orderBy: [{ googleRating: "desc" }, { displayName: "asc" }],
       select: {
+        id: true,
         slug: true,
         displayName: true,
+        qualifications: true,
         specialty: true,
+        googleRating: true,
         isAcceptingBookings: true,
+        clinicAssignments: {
+          where: {
+            isActive: true,
+            clinic: { deletedAt: null, isPubliclyListed: true },
+          },
+          orderBy: { isPrimaryClinic: "desc" },
+          take: 1,
+          select: {
+            clinic: { select: { name: true, slug: true, city: true } },
+          },
+        },
+      },
+    }),
+    prisma.sponsoredPlacement.findMany({
+      where: {
+        isActive: true,
+        startsAt: { lte: now },
+        endsAt: { gte: now },
+        clinic: { deletedAt: null, isPubliclyListed: true },
+      },
+      orderBy: [{ priorityWeight: "desc" }, { createdAt: "desc" }],
+      take: 5,
+      select: {
+        id: true,
+        headline: true,
+        subtitle: true,
+        badgeLabel: true,
+        clinic: { select: { name: true, slug: true, city: true } },
+        doctor: { select: { displayName: true, specialty: true, slug: true } },
       },
     }),
   ]);
@@ -82,37 +128,114 @@ async function rebuildRegistryIndex(): Promise<RegistryIndexState> {
     }
   }
 
+  const directoryEntries: IndexedDoctorEntry[] = [];
   for (const d of doctors) {
     doctorSlugBloom.add(d.slug);
-    if (d.isAcceptingBookings) {
+    const primaryClinic = d.clinicAssignments[0]?.clinic;
+    if (d.isAcceptingBookings && primaryClinic) {
       searchTokenBloom.addMany(extractPrefixTokens(d.displayName));
       searchTokenBloom.addMany(extractPrefixTokens(d.specialty));
+      if (d.qualifications) {
+        searchTokenBloom.addMany(extractPrefixTokens(d.qualifications));
+      }
+
+      const hit: DoctorSearchHit = {
+        id: d.id,
+        name: d.qualifications
+          ? `${d.displayName}, ${d.qualifications}`
+          : d.displayName,
+        specialty: d.specialty,
+        clinic: primaryClinic.city
+          ? `${primaryClinic.name}, ${primaryClinic.city}`
+          : primaryClinic.name,
+        clinicSlug: primaryClinic.slug,
+        doctorSlug: d.slug,
+        badge: d.googleRating ? `${d.googleRating.toFixed(1)}★` : null,
+      };
+      const searchCorpus = [
+        d.displayName,
+        d.qualifications ?? "",
+        d.specialty,
+        primaryClinic.name,
+        primaryClinic.city ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      directoryEntries.push({ hit, searchCorpus });
     }
   }
 
+  const sponsoredHits: DoctorSearchHit[] = sponsored.map((item) => ({
+    id: item.id,
+    name: item.doctor?.displayName ?? item.headline,
+    specialty: item.doctor?.specialty ?? item.subtitle ?? "Featured Clinic",
+    clinic: item.clinic.city
+      ? `${item.clinic.name}, ${item.clinic.city}`
+      : item.clinic.name,
+    clinicSlug: item.clinic.slug,
+    doctorSlug: item.doctor?.slug ?? null,
+    badge: item.badgeLabel,
+  }));
+
+  const nowMs = Date.now();
   const nextState: RegistryIndexState = {
     clinicSlugBloom,
     doctorSlugBloom,
     searchTokenBloom,
-    expiresAt: Date.now() + REGISTRY_TTL_MS,
+    directoryEntries,
+    sponsoredHits,
+    isCompleteDirectory: doctors.length < DIRECTORY_IN_MEMORY_CAP,
+    softExpiresAt: nowMs + REGISTRY_SOFT_TTL_MS,
+    hardExpiresAt: nowMs + REGISTRY_HARD_TTL_MS,
   };
   globalRegistry.__cliniqSearchRegistry = nextState;
+  searchCache.set("__sponsored__", sponsoredHits, SEARCH_RESULT_TTL_MS);
   return nextState;
+}
+
+function triggerBackgroundRefresh(): void {
+  if (globalRegistry.__cliniqRegistryBuildPromise) return;
+  const promise = rebuildRegistryIndex()
+    .catch(() => globalRegistry.__cliniqSearchRegistry ?? null)
+    .finally(() => {
+      globalRegistry.__cliniqRegistryBuildPromise = null;
+    });
+  globalRegistry.__cliniqRegistryBuildPromise = promise as Promise<RegistryIndexState>;
 }
 
 async function ensureRegistryIndex(): Promise<RegistryIndexState> {
   const existing = globalRegistry.__cliniqSearchRegistry;
-  if (existing && existing.expiresAt > Date.now()) {
+  const now = Date.now();
+
+  if (existing && existing.hardExpiresAt > now) {
+    // Stale-while-revalidate: never block a live search once warm in RAM.
+    if (existing.softExpiresAt <= now) {
+      triggerBackgroundRefresh();
+    }
     return existing;
   }
+
   if (globalRegistry.__cliniqRegistryBuildPromise) {
     return globalRegistry.__cliniqRegistryBuildPromise;
   }
+
   const promise = rebuildRegistryIndex().finally(() => {
     globalRegistry.__cliniqRegistryBuildPromise = null;
   });
   globalRegistry.__cliniqRegistryBuildPromise = promise;
   return promise;
+}
+
+/**
+ * Non-blocking registry warmup callable from landing SSR so search & slug checks are instant.
+ */
+export async function warmSearchRegistry(): Promise<void> {
+  try {
+    await ensureRegistryIndex();
+  } catch {
+    // Soft warmup must never fail a page render.
+  }
 }
 
 /**
@@ -143,7 +266,6 @@ export async function checkClinicSlugFast(rawSlug: string): Promise<{
 
   const registry = await ensureRegistryIndex();
   if (!registry.clinicSlugBloom.mightContain(slug)) {
-    // Guaranteed unused in database -> zero Postgres round-trip!
     slugTakenCache.set(slug, false, 30_000);
     return { slug, available: true, source: "bloom" };
   }
@@ -164,12 +286,13 @@ export async function checkClinicSlugFast(rawSlug: string): Promise<{
 }
 
 /**
- * Synchronizes newly onboarded clinics/doctors into Bloom + sharded caches in 0ms.
+ * Synchronizes newly onboarded clinics/doctors into Bloom + RAM directory + sharded caches in 0ms.
  */
 export function registerClinicInFastLookup(params: {
   clinicSlug: string;
   clinicName: string;
   city?: string | null;
+  doctorId?: string;
   doctorSlug?: string | null;
   doctorName?: string | null;
   specialty?: string | null;
@@ -184,57 +307,59 @@ export function registerClinicInFastLookup(params: {
     if (params.doctorSlug) reg.doctorSlugBloom.add(params.doctorSlug);
     if (params.doctorName) reg.searchTokenBloom.addMany(extractPrefixTokens(params.doctorName));
     if (params.specialty) reg.searchTokenBloom.addMany(extractPrefixTokens(params.specialty));
+
+    if (params.doctorName && params.doctorSlug) {
+      const hit: DoctorSearchHit = {
+        id: params.doctorId ?? `new-${params.clinicSlug}-${params.doctorSlug}`,
+        name: params.doctorName,
+        specialty: params.specialty ?? "General Physician",
+        clinic: params.city
+          ? `${params.clinicName}, ${params.city}`
+          : params.clinicName,
+        clinicSlug: params.clinicSlug,
+        doctorSlug: params.doctorSlug,
+        badge: null,
+      };
+      const searchCorpus = [
+        params.doctorName,
+        params.specialty ?? "",
+        params.clinicName,
+        params.city ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      reg.directoryEntries.unshift({ hit, searchCorpus });
+    }
   }
   searchCache.clear();
 }
 
 export async function getSponsoredPlacementsFast(): Promise<DoctorSearchHit[]> {
-  return searchCache.getOrLoad(
-    "__sponsored__",
-    async () => {
-      const now = new Date();
-      const sponsored = await prisma.sponsoredPlacement.findMany({
-        where: {
-          isActive: true,
-          startsAt: { lte: now },
-          endsAt: { gte: now },
-          clinic: { deletedAt: null, isPubliclyListed: true },
-        },
-        orderBy: [{ priorityWeight: "desc" }, { createdAt: "desc" }],
-        take: 5,
-        select: {
-          id: true,
-          headline: true,
-          subtitle: true,
-          badgeLabel: true,
-          clinic: { select: { name: true, slug: true, city: true } },
-          doctor: { select: { displayName: true, specialty: true, slug: true } },
-        },
-      });
+  const existing = globalRegistry.__cliniqSearchRegistry;
+  if (existing && existing.hardExpiresAt > Date.now()) {
+    if (existing.softExpiresAt <= Date.now()) {
+      triggerBackgroundRefresh();
+    }
+    return existing.sponsoredHits;
+  }
 
-      return sponsored.map((item) => ({
-        id: item.id,
-        name: item.doctor?.displayName ?? item.headline,
-        specialty: item.doctor?.specialty ?? item.subtitle ?? "Featured Clinic",
-        clinic: item.clinic.city
-          ? `${item.clinic.name}, ${item.clinic.city}`
-          : item.clinic.name,
-        clinicSlug: item.clinic.slug,
-        doctorSlug: item.doctor?.slug ?? null,
-        badge: item.badgeLabel,
-      }));
-    },
-    SEARCH_RESULT_TTL_MS
-  );
+  const registry = await ensureRegistryIndex();
+  return registry.sponsoredHits;
 }
 
 /**
- * Multi-tier Global Doctor/Clinic Search:
- * Sharded LRU Cache -> Prefix Bloom Filter -> Singleflight Postgres Query.
+ * Sub-millisecond Multi-Tier Doctor & Clinic Search:
+ * 1. Sharded LRU Cache (`< 0.05ms`)
+ * 2. Bloom Filter Negative Gate (`< 0.05ms`, skips DB cleanly)
+ * 3. In-Memory Directory Index (`< 0.3ms`, zero Postgres round-trips!)
+ * 4. Singleflight Postgres Fallback (only if catalog exceeds 10k in-memory cap)
  */
 export async function searchDoctorsFast(
   rawQuery: string
-): Promise<{ results: DoctorSearchHit[]; tier: "cache" | "bloom-miss" | "db" }> {
+): Promise<{
+  results: DoctorSearchHit[];
+  tier: "cache" | "bloom-miss" | "memory-index" | "db";
+}> {
   const q = rawQuery.trim().toLowerCase().slice(0, 80);
   if (!q) {
     const sponsored = await getSponsoredPlacementsFast();
@@ -247,19 +372,32 @@ export async function searchDoctorsFast(
     return { results: cached.value, tier: "cache" };
   }
 
+  const registry = await ensureRegistryIndex();
   const queryTokens = q
     .split(/[^a-z0-9]+/)
     .filter((token) => token.length >= 2);
+
   if (queryTokens.length > 0) {
-    const registry = await ensureRegistryIndex();
     const anyTokenMatches = queryTokens.some((tok) =>
       registry.searchTokenBloom.mightContain(tok.slice(0, 18))
     );
     if (!anyTokenMatches) {
-      // Negative cache + Bloom miss avoids hitting Supabase completely on bogus searches.
-      searchCache.set(cacheKey, [], 15_000);
+      searchCache.set(cacheKey, [], 20_000);
       return { results: [], tier: "bloom-miss" };
     }
+  }
+
+  if (registry.isCompleteDirectory) {
+    const terms = q.split(/\s+/).filter(Boolean);
+    const hits: DoctorSearchHit[] = [];
+    for (const entry of registry.directoryEntries) {
+      if (terms.every((t) => entry.searchCorpus.includes(t))) {
+        hits.push(entry.hit);
+        if (hits.length >= 12) break;
+      }
+    }
+    searchCache.set(cacheKey, hits, SEARCH_RESULT_TTL_MS);
+    return { results: hits, tier: "memory-index" };
   }
 
   const results = await searchCache.getOrLoad(

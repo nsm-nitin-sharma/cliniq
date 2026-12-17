@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Navbar } from "@/components/landing/Navbar";
 import { HeroSection, type HeroMood } from "@/components/landing/HeroSection";
 import { MeetNikoSection } from "@/components/landing/MeetNikoSection";
@@ -51,6 +51,13 @@ export function HomeClient() {
     mode: DialogMode,
     authRole: AuthRoleIntent = "doctor"
   ) => setDialog({ open: true, mode, authRole });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetch("/api/search/doctors?q=").catch(() => {});
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, []);
   const closeDialog = () => setDialog((prev) => ({ ...prev, open: false }));
 
   const toggleDarkMode = () => {
