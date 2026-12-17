@@ -14,6 +14,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -33,6 +34,7 @@ import type {
   DashboardSectionKey,
   DoctorWorkspaceBootstrap,
   PatientEhrBundle,
+  PatientSummaryDTO,
   PrescriptionItemDTO,
   QueueItemDTO,
   VoiceStagedActionPayload,
@@ -43,18 +45,33 @@ interface DoctorDashboardClientProps {
   initialEhr: PatientEhrBundle | null;
 }
 
-const NAV_ITEMS: Array<{
+const CLINICAL_NAV: Array<{
   key: DashboardSectionKey;
   label: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { key: "consult", label: "Queue & consult", icon: Activity },
+  { key: "consult", label: "Consult room", icon: Activity },
   { key: "patients", label: "Patients & EHR", icon: Users },
-  { key: "schedule", label: "Schedule & services", icon: CalendarClock },
-  { key: "team", label: "Team & staff", icon: ShieldCheck },
-  { key: "wallet", label: "Wallet, plan & data", icon: Wallet },
+  { key: "schedule", label: "Schedule & slots", icon: CalendarClock },
+];
+
+const PRACTICE_NAV: Array<{
+  key: DashboardSectionKey;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}> = [
+  { key: "team", label: "Team & desk", icon: ShieldCheck },
+  { key: "wallet", label: "Wallet & plan", icon: Wallet },
   { key: "tv", label: "Waiting room TV", icon: Monitor },
 ];
+
+const ALL_NAV = [...CLINICAL_NAV, ...PRACTICE_NAV];
+
+function computeFollowUpIso(daysFromNow: number): string {
+  const target = new Date();
+  target.setDate(target.getDate() + daysFromNow);
+  return target.toISOString().slice(0, 10);
+}
 
 export function DoctorDashboardClient({
   initialWorkspace,
@@ -66,6 +83,12 @@ export function DoctorDashboardClient({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [spotlightQuery, setSpotlightQuery] = useState("");
+  const [spotlightResults, setSpotlightResults] = useState<PatientSummaryDTO[]>(
+    []
+  );
 
   const [queue, setQueue] = useState<QueueItemDTO[]>(initialWorkspace.queue);
   const [completedQueue, setCompletedQueue] = useState<QueueItemDTO[]>(
@@ -118,7 +141,6 @@ export function DoctorDashboardClient({
     };
   });
 
-  // Client EHR cache to prefetch queue[idx + 1] for instantaneous transitions.
   const ehrCacheRef = useRef<Map<string, PatientEhrBundle>>(new Map());
   useEffect(() => {
     if (initialEhr) {
@@ -155,7 +177,6 @@ export function DoctorDashboardClient({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // `[` or `Cmd/Ctrl + B` toggles rail collapse smoothly.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -169,13 +190,41 @@ export function DoctorDashboardClient({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         setSidebarCollapsed((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
       } else if (!inInput && e.key === "[") {
         setSidebarCollapsed((v) => !v);
+      } else if (e.key === "Escape" && searchOpen) {
+        setSearchOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/doctor/patients?q=${encodeURIComponent(spotlightQuery)}&limit=8`,
+          { signal: ctrl.signal }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as { items: PatientSummaryDTO[] };
+          setSpotlightResults(json.items);
+        }
+      } catch {
+        // ignore abort
+      }
+    }, 90);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen, spotlightQuery]);
 
   const hydrateDraftFromEhr = useCallback(
     (bundle: PatientEhrBundle | null, targetApptId: string | null) => {
@@ -225,7 +274,6 @@ export function DoctorDashboardClient({
     []
   );
 
-  // Silently prefetch next 2 waiting charts in background.
   useEffect(() => {
     const waiting = queue.filter((q) => q.id !== activeAppointmentId);
     for (const item of waiting.slice(0, 2)) {
@@ -707,12 +755,7 @@ export function DoctorDashboardClient({
         } else {
           setPlanNotes((s) => (s ? `${s}\n${action.text}` : action.text));
           if (action.followUpDays) {
-            const targetDate = new Date(
-              Date.now() + action.followUpDays * 86_400_000
-            )
-              .toISOString()
-              .slice(0, 10);
-            setFollowUpDate(targetDate);
+            setFollowUpDate(computeFollowUpIso(action.followUpDays));
           }
         }
       }
@@ -793,15 +836,54 @@ export function DoctorDashboardClient({
 
   const activeAppt = queue.find((q) => q.id === activeAppointmentId) ?? null;
   const upNext = queue.filter((q) => q.id !== activeAppointmentId).slice(0, 4);
-  const railWidthPx = sidebarCollapsed ? 68 : 236;
+  const railWidthPx = sidebarCollapsed ? 64 : 228;
+  const formattedToday = new Date().toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+  const renderNavGroup = (label: string, items: typeof CLINICAL_NAV) => (
+    <div className="flex flex-col gap-0.5">
+      {!sidebarCollapsed && (
+        <span className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted">
+          {label}
+        </span>
+      )}
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = section === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setSection(item.key)}
+            title={sidebarCollapsed ? item.label : undefined}
+            aria-current={active ? "page" : undefined}
+            className={`h-8.5 rounded-lg px-2.5 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
+              active
+                ? "bg-surface text-ink cliniq-pill-shadow ring-1 ring-rule"
+                : "text-muted hover:text-ink hover:bg-surface/55"
+            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+          >
+            <Icon
+              className={`h-4 w-4 shrink-0 ${active ? "text-brand" : ""}`}
+              strokeWidth={1.8}
+            />
+            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-ivory text-ink flex">
-      {/* Quiet Astryx Recessed Left Rail */}
+    <div className="min-h-screen bg-surface text-ink flex">
+      {/* LEFT RECESSED WARM STONE RAIL */}
       <aside
         aria-label="Doctor workspace navigation"
-        className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-recessed/55 backdrop-blur-xl sticky top-0 h-screen transition-[width] duration-200 ease-out print:hidden ${
-          sidebarCollapsed ? "w-[68px]" : "w-[236px]"
+        className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-ivory sticky top-0 h-screen print:hidden ${
+          sidebarCollapsed ? "w-[64px]" : "w-[228px]"
         }`}
       >
         <div className="h-14 px-3.5 flex items-center justify-between gap-2 border-b border-rule">
@@ -813,12 +895,12 @@ export function DoctorDashboardClient({
             <Image
               src="/brand/cliniq-logo.png"
               alt="Cliniq"
-              width={26}
-              height={26}
-              className="h-6.5 w-6.5 object-contain shrink-0"
+              width={24}
+              height={24}
+              className="h-6 w-6 object-contain shrink-0"
             />
             {!sidebarCollapsed && (
-              <span className="text-[14px] font-semibold text-ink truncate">
+              <span className="text-[13.5px] font-semibold text-ink truncate">
                 {workspace.clinic.name}
               </span>
             )}
@@ -829,56 +911,32 @@ export function DoctorDashboardClient({
             onClick={() => setSidebarCollapsed((v) => !v)}
             aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             title="Toggle sidebar ([)"
-            className="h-7 w-7 rounded-lg text-muted hover:text-ink hover:bg-surface inline-flex items-center justify-center shrink-0"
+            className="h-7 w-7 rounded-md text-muted hover:text-ink hover:bg-surface inline-flex items-center justify-center shrink-0 transition-colors"
           >
             {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
+              <PanelLeftOpen className="h-3.5 w-3.5" />
             ) : (
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-3.5 w-3.5" />
             )}
           </button>
         </div>
 
-        <nav className="flex-1 p-2.5 flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setSection(item.key)}
-                title={sidebarCollapsed ? item.label : undefined}
-                aria-current={active ? "page" : undefined}
-                className={`h-9 rounded-xl px-2.5 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
-                  active
-                    ? "bg-surface text-ink shadow-[0_1px_3px_rgba(15,17,21,0.06)] ring-1 ring-rule"
-                    : "text-muted hover:text-ink hover:bg-surface/60"
-                } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? "text-brand" : ""}`}
-                  strokeWidth={1.85}
-                />
-                {!sidebarCollapsed && (
-                  <span className="truncate">{item.label}</span>
-                )}
-              </button>
-            );
-          })}
+        <nav className="flex-1 px-2.5 py-3 flex flex-col gap-3">
+          {renderNavGroup("Clinical", CLINICAL_NAV)}
+          {renderNavGroup("Practice", PRACTICE_NAV)}
         </nav>
 
         <div className="p-2.5 border-t border-rule flex flex-col gap-2">
           {!sidebarCollapsed && workspace.doctor && (
-            <div className="px-2.5 py-1.5">
-              <p className="text-[12.5px] font-semibold text-ink truncate">
-                {workspace.doctor.displayName}
-              </p>
-              <p className="text-[11px] text-muted truncate">
+            <div className="px-2 py-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok shrink-0" />
+                <p className="text-[12.5px] font-semibold text-ink truncate">
+                  {workspace.doctor.displayName}
+                </p>
+              </div>
+              <p className="text-[11px] text-muted truncate pl-3">
                 {workspace.doctor.specialty}
-                {workspace.doctor.cabinLabel
-                  ? ` · ${workspace.doctor.cabinLabel}`
-                  : ""}
               </p>
             </div>
           )}
@@ -892,12 +950,12 @@ export function DoctorDashboardClient({
               type="button"
               onClick={() => applyThemeMode()}
               aria-label="Toggle color theme"
-              className="h-8 w-8 rounded-lg bg-surface/80 hover:bg-surface border border-rule text-ink inline-flex items-center justify-center"
+              className="h-8 w-8 rounded-lg bg-surface hover:bg-recessed border border-rule text-ink inline-flex items-center justify-center transition-colors"
             >
               {darkMode ? (
-                <Sun className="h-4 w-4" />
+                <Sun className="h-3.5 w-3.5" />
               ) : (
-                <Moon className="h-4 w-4" />
+                <Moon className="h-3.5 w-3.5" />
               )}
             </button>
 
@@ -905,7 +963,7 @@ export function DoctorDashboardClient({
               type="button"
               onClick={() => signOut({ redirectTo: "/" })}
               title="Sign out"
-              className={`h-8 rounded-lg bg-surface/80 hover:bg-surface border border-rule text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 ${
+              className={`h-8 rounded-lg bg-surface hover:bg-recessed border border-rule text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
                 sidebarCollapsed ? "w-8 px-0" : "flex-1 px-3"
               }`}
             >
@@ -920,11 +978,11 @@ export function DoctorDashboardClient({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex print:hidden">
           <div
-            className="fixed inset-0 bg-black/35 backdrop-blur-xs"
+            className="fixed inset-0 cliniq-scrim"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <nav className="relative z-10 w-[264px] bg-surface border-r border-rule h-full p-4 flex flex-col gap-2">
-            <div className="flex items-center justify-between pb-3 border-b border-rule">
+          <nav className="relative z-10 w-[264px] bg-surface border-r border-rule h-full p-4 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between pb-3 border-b border-rule mb-2">
               <span className="font-semibold text-[15px] text-ink">
                 {workspace.clinic.name}
               </span>
@@ -936,7 +994,7 @@ export function DoctorDashboardClient({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {NAV_ITEMS.map((item) => {
+            {ALL_NAV.map((item) => {
               const Icon = item.icon;
               const active = section === item.key;
               return (
@@ -982,40 +1040,56 @@ export function DoctorDashboardClient({
         </div>
       )}
 
-      {/* Main Content Stage — Full Fluid Width */}
+      {/* RIGHT INTEGRATED APPLICATION SURFACE */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 border-b border-rule bg-ivory/85 backdrop-blur-xl px-5 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-20 print:hidden">
+        {/* Single Slim 56px Top Command Bar */}
+        <header className="h-14 border-b border-rule px-5 sm:px-7 flex items-center justify-between gap-3 sticky top-0 z-20 bg-surface/90 backdrop-blur-xl print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="md:hidden h-9 w-9 rounded-xl bg-surface border border-rule inline-flex items-center justify-center text-ink"
+              className="md:hidden h-8 w-8 rounded-lg bg-recessed inline-flex items-center justify-center text-ink"
             >
               <Menu className="h-4 w-4" />
             </button>
+
             <span className="text-[13.5px] font-semibold text-ink truncate">
-              {NAV_ITEMS.find((n) => n.key === section)?.label}
+              {ALL_NAV.find((n) => n.key === section)?.label}
+            </span>
+            <span className="hidden sm:inline text-rule">·</span>
+            <span className="hidden sm:inline text-[12.5px] text-muted tabular-nums truncate">
+              {formattedToday}
             </span>
             {activeAppt && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-medium">
-                {activeAppt.tokenLabel ?? "Active"} · {activeAppt.patientName}
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-medium">
+                {activeAppt.tokenLabel ?? "Serving"} · {activeAppt.patientName}
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="h-8 px-3 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] text-muted hover:text-ink inline-flex items-center gap-2 transition-colors"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Find patient</span>
+              <kbd className="hidden md:inline text-[10.5px] px-1.5 py-0.5 rounded bg-surface text-muted tabular-nums">
+                ⌘K
+              </kbd>
+            </button>
+
             {workspace.entitlements.planTier === "TRIAL" && (
               <button
                 type="button"
                 onClick={() => setShowUpgradeBanner((v) => !v)}
-                className="h-8 px-3 rounded-full bg-surface border border-rule hover:border-brand/40 text-[12px] font-medium text-ink inline-flex items-center gap-1.5 tabular-nums"
+                className="h-8 px-3 rounded-full bg-ink text-surface text-[12px] font-medium inline-flex items-center gap-1.5 tabular-nums hover:opacity-92 transition-opacity"
               >
-                <Sparkles className="h-3.5 w-3.5 text-brand" />
+                <Sparkles className="h-3 w-3 text-brand-soft" />
                 <span>
-                  {workspace.entitlements.daysLeftInTrial}d trial ·{" "}
-                  {workspace.entitlements.trialBookingsUsed}/
-                  {workspace.entitlements.trialBookingQuota}
+                  {workspace.entitlements.daysLeftInTrial}d trial · Pro
                 </span>
               </button>
             )}
@@ -1023,9 +1097,9 @@ export function DoctorDashboardClient({
         </header>
 
         {showUpgradeBanner && (
-          <div className="bg-ice border-b border-brand/25 px-5 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden">
+          <div className="bg-ice border-b border-brand/25 px-6 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden">
             <span className="text-ink">
-              <strong>Cliniq Pro</strong> unlocks live Niko Voice execution,
+              <strong>Cliniq Pro</strong> adds live Niko voice execution,
               Waiting Room TV streams, Direct Email Rx, and Full Clinic Export.
             </span>
             <div className="flex items-center gap-2">
@@ -1046,7 +1120,7 @@ export function DoctorDashboardClient({
           </div>
         )}
 
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 pt-6 pb-32">
+        <main className="flex-1 flex flex-col pb-28">
           {section === "consult" && (
             <ConsultationWorkspace
               clinicName={workspace.clinic.name}
@@ -1063,6 +1137,8 @@ export function DoctorDashboardClient({
               queue={queue}
               completedQueue={completedQueue}
               services={workspace.services}
+              weeklySchedules={workspace.weeklySchedules}
+              wallet={workspace.wallet}
               activeEhr={activeEhr}
               activeAppointmentId={activeAppointmentId}
               loadingEhr={loadingEhr}
@@ -1083,12 +1159,16 @@ export function DoctorDashboardClient({
               vitalsDraft={vitalsDraft}
               setVitalsDraft={setVitalsDraft}
               onQueueAction={handleQueueAction}
+              onOpenPatientEhr={(id) => openPatientEhr(id, null)}
+              onCloseChartToOverview={() => setActiveEhr(null)}
               onQuickCreatePatient={handleQuickCreatePatient}
               onQueueWalkIn={handleQueueWalkIn}
               onSaveChart={handleSaveChart}
               onSavePrescription={handleSavePrescription}
               onEmailPrescription={handleEmailPrescription}
               onUpdatePatientMeta={handleUpdatePatientMeta}
+              onNavigateSchedule={() => setSection("schedule")}
+              onNavigateWallet={() => setSection("wallet")}
               onUpgradeRequest={() => setShowUpgradeBanner(true)}
             />
           )}
@@ -1128,15 +1208,15 @@ export function DoctorDashboardClient({
           )}
 
           {section === "tv" && (
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-rule pb-4">
+            <div className="p-6 sm:p-8 flex flex-col gap-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h1 className="text-[24px] font-semibold tracking-tight text-ink">
                     Waiting room TV feed
                   </h1>
                   <p className="text-[13.5px] text-muted mt-0.5">
-                    Real-time stream synchronized with every Start, Next, and
-                    Previous click.
+                    Real-time SSE stream synced whenever you start or advance
+                    consultations.
                   </p>
                 </div>
                 <a
@@ -1150,19 +1230,19 @@ export function DoctorDashboardClient({
                 </a>
               </div>
 
-              <div className="rounded-3xl bg-[#0C0F16] text-white p-7 sm:p-10 flex flex-col gap-7 border border-white/10">
+              <div className="rounded-3xl bg-tv text-white p-7 sm:p-10 flex flex-col gap-7 border border-white/10">
                 <div className="flex items-center justify-between text-[13px] text-white/65">
                   <span>{workspace.clinic.name} · Reception screen</span>
                   <span>
                     {workspace.entitlements.features.WAITING_ROOM_TV
                       ? "Live SSE stream active"
-                      : "Preview · Pro unlocks standalone TV"}
+                      : "Preview · Pro includes standalone TV"}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                   <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-6">
-                    <p className="text-[12px] text-[#7DA2FF] font-medium">
+                    <p className="text-[12px] text-brand-soft font-medium">
                       Now serving
                     </p>
                     <p className="text-[34px] font-semibold tracking-tight mt-2">
@@ -1206,7 +1286,72 @@ export function DoctorDashboardClient({
         </main>
       </div>
 
-      {/* Bottom-Center Floating 3D Volumetric Voice Orb Dock */}
+      {/* Cmd+K Patient Spotlight Modal */}
+      {searchOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 print:hidden">
+          <div
+            className="fixed inset-0 cliniq-scrim"
+            onClick={() => setSearchOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-[520px] rounded-2xl bg-surface border border-rule cliniq-modal-shadow overflow-hidden">
+            <div className="px-4 h-12 border-b border-rule flex items-center gap-2.5">
+              <Search className="h-4 w-4 text-muted shrink-0" />
+              <input
+                autoFocus
+                value={spotlightQuery}
+                onChange={(e) => setSpotlightQuery(e.target.value)}
+                placeholder="Search encrypted patient records (name, ID, phone, allergy)…"
+                className="flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="text-[11px] px-2 py-0.5 rounded bg-recessed text-muted"
+              >
+                Esc
+              </button>
+            </div>
+            <div className="max-h-[320px] overflow-y-auto divide-y divide-rule">
+              {spotlightResults.length === 0 ? (
+                <p className="p-6 text-center text-[13px] text-muted">
+                  {spotlightQuery
+                    ? `No patient matching “${spotlightQuery}”`
+                    : "Start typing a patient name or phone digits…"}
+                </p>
+              ) : (
+                spotlightResults.map((pt) => (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      setSpotlightQuery("");
+                      void openPatientEhr(pt.id, null);
+                    }}
+                    className="w-full text-left px-4 py-3 hover:bg-recessed/60 flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div>
+                      <p className="text-[13.5px] font-medium text-ink">
+                        {pt.fullName}
+                      </p>
+                      <p className="text-[11.5px] text-muted tabular-nums">
+                        {[pt.patientCode, pt.phoneMasked, pt.bloodGroup]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <span className="text-[12px] font-medium text-brand">
+                      Open EHR
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Center Volumetric Voice Orb Dock */}
       <VoiceOrb
         currentSection={section}
         activePatientName={activeEhr?.patient.fullName ?? null}
@@ -1219,12 +1364,11 @@ export function DoctorDashboardClient({
         onUndoLast={handleUndoVoice}
       />
 
-      {/* Quiet Toast Feedback */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 right-5 z-50 px-4 py-2 rounded-full bg-ink text-surface text-[12.5px] font-medium shadow-lg print:hidden"
+          className="fixed top-4 right-5 z-50 px-4 py-2 rounded-full bg-ink text-surface text-[12.5px] font-medium shadow-lg print:hidden"
         >
           {toast}
         </div>

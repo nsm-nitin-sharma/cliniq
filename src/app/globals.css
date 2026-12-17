@@ -160,6 +160,11 @@
   --color-banner: var(--cliniq-banner);
   --color-workbench: var(--cliniq-workbench);
   --color-rule: var(--cliniq-rule);
+  --color-ok: var(--cliniq-ok);
+  --color-tv-live: var(--cliniq-tv-live);
+  --color-dock: #11151e;
+  --color-dock-elevated: #161b26;
+  --color-brand-soft: #7da2ff;
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }
@@ -183,6 +188,26 @@ svg {
   -webkit-user-drag: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.cliniq-dock-shell {
+  box-shadow: 0 20px 50px -10px rgba(12, 15, 22, 0.45);
+}
+
+.cliniq-dock-sheet {
+  box-shadow: 0 24px 64px -16px rgba(12, 15, 22, 0.55);
+}
+
+.cliniq-modal-shadow {
+  box-shadow: 0 24px 64px -12px rgba(15, 17, 21, 0.3);
+}
+
+.cliniq-pill-shadow {
+  box-shadow: 0 1px 3px rgba(15, 17, 21, 0.08);
+}
+
+.cliniq-scrim {
+  background-color: rgba(15, 17, 21, 0.36);
 }
 
 input,

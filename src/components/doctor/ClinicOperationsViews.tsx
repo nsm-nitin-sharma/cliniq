@@ -52,7 +52,7 @@ function timeInputToMinutes(value: string): number {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Patients Directory View (Astryx Flat Directory + Bloom Filter Search)      */
+/* Patients Directory View                                                    */
 /* -------------------------------------------------------------------------- */
 
 export function PatientsDirectoryView({
@@ -148,15 +148,15 @@ export function PatientsDirectoryView({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
+    <div className="flex-1 flex flex-col">
+      <div className="px-6 sm:px-8 py-6 border-b border-rule flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-ink">
             Patients & EHR
           </h1>
           <p className="text-[13.5px] text-muted mt-0.5 tabular-nums">
-            {totalIndexed} encrypted records · instant sub-millisecond prefix
-            and phone lookup
+            {totalIndexed} encrypted records · Bloom-filtered prefix and phone
+            search
           </p>
         </div>
 
@@ -173,7 +173,7 @@ export function PatientsDirectoryView({
       {showNewForm && (
         <form
           onSubmit={handleCreate}
-          className="rounded-2xl border border-rule bg-surface p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+          className="px-6 sm:px-8 py-5 border-b border-rule bg-ivory/35 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
         >
           <div>
             <label
@@ -188,7 +188,7 @@ export function PatientsDirectoryView({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Ananya Sharma"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
@@ -204,7 +204,7 @@ export function PatientsDirectoryView({
               value={newPhone}
               onChange={(e) => setNewPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
@@ -220,7 +220,7 @@ export function PatientsDirectoryView({
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="patient@example.com"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
@@ -234,7 +234,7 @@ export function PatientsDirectoryView({
               id="pt-new-sex"
               value={newSex}
               onChange={(e) => setNewSex(e.target.value)}
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             >
               <option value="">Select</option>
               <option value="Female">Female</option>
@@ -254,7 +254,7 @@ export function PatientsDirectoryView({
               value={newBloodGroup}
               onChange={(e) => setNewBloodGroup(e.target.value)}
               placeholder="O+, B+"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div>
@@ -269,7 +269,7 @@ export function PatientsDirectoryView({
               value={newAllergies}
               onChange={(e) => setNewAllergies(e.target.value)}
               placeholder="Penicillin, Sulfa"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
@@ -284,7 +284,7 @@ export function PatientsDirectoryView({
               value={newAddress}
               onChange={(e) => setNewAddress(e.target.value)}
               placeholder="Locality, city"
-              className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
+              className="w-full h-9 px-3 rounded-xl bg-surface border border-rule text-[13px] text-ink"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-end gap-2">
@@ -306,29 +306,31 @@ export function PatientsDirectoryView({
         </form>
       )}
 
-      <search>
-        <div className="relative">
-          <Search className="h-4 w-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <label htmlFor="patient-directory-search" className="sr-only">
-            Search patients
-          </label>
-          <input
-            id="patient-directory-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by patient name, PT-code, allergy, or phone digits…"
-            className="w-full h-11 pl-10 pr-4 rounded-2xl bg-surface border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-ink/30"
-          />
-        </div>
-      </search>
+      <div className="px-6 sm:px-8 py-3.5 border-b border-rule">
+        <search>
+          <div className="relative">
+            <Search className="h-4 w-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <label htmlFor="patient-directory-search" className="sr-only">
+              Search patients
+            </label>
+            <input
+              id="patient-directory-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter by patient name, PT-code, allergy, or phone digits…"
+              className="w-full h-9 pl-9 pr-3 bg-transparent text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none"
+            />
+          </div>
+        </search>
+      </div>
 
       {loading ? (
-        <p className="text-[13.5px] text-muted py-6">
+        <p className="px-6 sm:px-8 py-8 text-[13.5px] text-muted">
           Searching clinic directory…
         </p>
       ) : items.length === 0 ? (
-        <div className="py-10 text-center">
+        <div className="px-6 sm:px-8 py-12 text-center">
           <p className="text-[14.5px] font-medium text-ink">
             {bloomRejected
               ? `No patient matched “${query}”`
@@ -339,44 +341,42 @@ export function PatientsDirectoryView({
           </p>
         </div>
       ) : (
-        <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
+        <div className="divide-y divide-rule">
           {items.map((pt) => (
             <button
               key={pt.id}
               type="button"
               onClick={() => onOpenPatientEhr(pt.id)}
-              className="w-full text-left px-5 py-3.5 hover:bg-recessed/45 transition-colors flex flex-wrap items-center justify-between gap-3"
+              className="w-full text-left px-6 sm:px-8 py-4 hover:bg-ivory/40 transition-colors flex flex-wrap items-center justify-between gap-3"
             >
-              <div className="min-w-0 flex items-center gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[14.5px] font-medium text-ink truncate">
-                      {pt.fullName}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[14.5px] font-medium text-ink truncate">
+                    {pt.fullName}
+                  </span>
+                  {pt.patientCode && (
+                    <span className="text-[11.5px] text-muted tabular-nums">
+                      {pt.patientCode}
                     </span>
-                    {pt.patientCode && (
-                      <span className="text-[11.5px] text-muted tabular-nums">
-                        {pt.patientCode}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[12.5px] text-muted tabular-nums mt-0.5">
-                    {[
-                      pt.ageYears !== null ? `${pt.ageYears}y` : null,
-                      pt.sex,
-                      pt.bloodGroup,
-                      pt.phoneMasked,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "Basic chart"}
-                  </p>
+                  )}
                 </div>
+                <p className="text-[12.5px] text-muted tabular-nums mt-0.5">
+                  {[
+                    pt.ageYears !== null ? `${pt.ageYears}y` : null,
+                    pt.sex,
+                    pt.bloodGroup,
+                    pt.phoneMasked,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Basic chart"}
+                </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 {pt.allergies.map((alg) => (
                   <span
                     key={alg}
-                    className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-700 dark:text-red-300"
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-alert/10 text-alert"
                   >
                     {alg}
                   </span>
@@ -531,15 +531,15 @@ export function ScheduleServicesView({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
+    <div className="flex-1 flex flex-col">
+      <div className="px-6 sm:px-8 py-6 border-b border-rule flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-ink">
             Schedule & services
           </h1>
           <p className="text-[13.5px] text-muted mt-0.5">
-            Online bookings lock consecutive time according to each service’s
-            duration with strict database slot exclusion.
+            Online slots match each service duration with database slot-lock
+            protection.
           </p>
         </div>
 
@@ -555,16 +555,16 @@ export function ScheduleServicesView({
       </div>
 
       {statusMessage && (
-        <p role="status" className="text-[13px] text-brand">
+        <div className="px-6 sm:px-8 py-2.5 border-b border-rule bg-ice/40 text-[13px] text-brand">
           {statusMessage}
-        </p>
+        </div>
       )}
 
-      {/* Services Table Sheet */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-ink">
-            Services & duration pricing
+      {/* Services Band */}
+      <section className="border-b border-rule">
+        <div className="px-6 sm:px-8 py-4 border-b border-rule bg-ivory/25 flex items-center justify-between">
+          <h2 className="text-[14.5px] font-semibold text-ink">
+            Consultation services & durations
           </h2>
           <button
             type="button"
@@ -576,11 +576,11 @@ export function ScheduleServicesView({
           </button>
         </div>
 
-        <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
+        <div className="divide-y divide-rule">
           {services.map((svc, idx) => (
             <div
               key={svc.id || `draft-${idx}`}
-              className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
+              className="px-6 sm:px-8 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center"
             >
               <input
                 aria-label="Service name"
@@ -681,12 +681,14 @@ export function ScheduleServicesView({
       </section>
 
       {/* Weekly Sitting Hours & Cabin / Leaves Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 flex flex-col gap-3">
-          <h2 className="text-[15px] font-semibold text-ink">
-            7-day sitting hours
-          </h2>
-          <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule px-5">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+        <section className="lg:col-span-7 flex flex-col">
+          <div className="px-6 sm:px-8 py-4 border-b border-rule bg-ivory/25">
+            <h2 className="text-[14.5px] font-semibold text-ink">
+              7-day sitting hours
+            </h2>
+          </div>
+          <div className="divide-y divide-rule px-6 sm:px-8">
             {DAY_NAMES.map((dayName, dayIdx) => {
               const row = weekly.find((w) => w.dayOfWeek === dayIdx);
               const isActive = Boolean(row?.isActive);
@@ -700,7 +702,7 @@ export function ScheduleServicesView({
                       type="checkbox"
                       checked={isActive}
                       onChange={() => toggleDayRow(dayIdx)}
-                      className="h-4 w-4 accent-[#225BFF]"
+                      className="h-4 w-4 accent-brand"
                     />
                     <span className="text-[13.5px] font-medium text-ink">
                       {dayName}
@@ -749,11 +751,13 @@ export function ScheduleServicesView({
           </div>
         </section>
 
-        <section className="lg:col-span-5 flex flex-col gap-3">
-          <h2 className="text-[15px] font-semibold text-ink">
-            Cabin, TV privacy & holidays
-          </h2>
-          <div className="rounded-[20px] border border-rule bg-surface p-5 flex flex-col gap-4">
+        <section className="lg:col-span-5 flex flex-col">
+          <div className="px-6 sm:px-8 py-4 border-b border-rule bg-ivory/25">
+            <h2 className="text-[14.5px] font-semibold text-ink">
+              Cabin, TV privacy & holidays
+            </h2>
+          </div>
+          <div className="p-6 sm:p-8 flex flex-col gap-4">
             <div>
               <label
                 htmlFor="cabin-label-input"
@@ -797,7 +801,7 @@ export function ScheduleServicesView({
               </select>
             </div>
 
-            <div className="pt-3 border-t border-rule flex flex-col gap-2">
+            <div className="pt-3 border-t border-rule flex flex-col gap-2.5">
               <span className="text-[12.5px] font-medium text-ink">
                 Date override / Day off
               </span>
@@ -831,7 +835,7 @@ export function ScheduleServicesView({
                   setOverrideDate("");
                   setOverrideReason("");
                 }}
-                className="h-8 rounded-full bg-recessed hover:bg-secondary-pill text-[12px] font-medium text-ink disabled:opacity-45"
+                className="h-8 rounded-full bg-recessed hover:bg-secondary-pill text-[12px] font-medium text-ink disabled:opacity-45 transition-colors"
               >
                 Block date
               </button>
@@ -848,7 +852,7 @@ export function ScheduleServicesView({
                     type="button"
                     aria-label={`Remove ${ov.overrideDate}`}
                     onClick={() => void saveAll({ deleteOverrideId: ov.id })}
-                    className="text-muted hover:text-red-600"
+                    className="text-muted hover:text-alert transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -919,15 +923,15 @@ export function TeamManagementView({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
+    <div className="flex-1 flex flex-col">
+      <div className="px-6 sm:px-8 py-6 border-b border-rule flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-ink">
             Team & reception access
           </h1>
           <p className="text-[13.5px] text-muted mt-0.5">
             Authorize Google accounts for doctors or front desk staff with
-            strict role isolation.
+            strict clinical isolation.
           </p>
         </div>
 
@@ -950,7 +954,10 @@ export function TeamManagementView({
       </div>
 
       {isAdmin && (
-        <form onSubmit={sendInvite} className="flex flex-col sm:flex-row gap-2.5">
+        <form
+          onSubmit={sendInvite}
+          className="px-6 sm:px-8 py-4 border-b border-rule bg-ivory/25 flex flex-col sm:flex-row gap-2.5"
+        >
           <input
             type="email"
             required
@@ -980,17 +987,17 @@ export function TeamManagementView({
       )}
 
       {feedback && (
-        <p className="text-[12.5px] text-brand flex items-center gap-1.5">
+        <p className="px-6 sm:px-8 py-2.5 border-b border-rule text-[12.5px] text-brand flex items-center gap-1.5">
           <Mail className="h-3.5 w-3.5 shrink-0" />
           <span>{feedback}</span>
         </p>
       )}
 
-      <div className="rounded-[20px] border border-rule bg-surface divide-y divide-rule overflow-hidden">
+      <div className="divide-y divide-rule">
         {initialTeam.map((m) => (
           <div
             key={m.membershipId}
-            className="px-5 py-3.5 flex items-center justify-between gap-3"
+            className="px-6 sm:px-8 py-4 flex items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-[14px] font-medium text-ink truncate">
@@ -1010,7 +1017,7 @@ export function TeamManagementView({
         {invitations.map((inv) => (
           <div
             key={inv.id}
-            className="px-5 py-3.5 flex items-center justify-between gap-3 bg-recessed/35"
+            className="px-6 sm:px-8 py-4 flex items-center justify-between gap-3 bg-ivory/35"
           >
             <div className="min-w-0">
               <p className="text-[14px] font-medium text-ink truncate">
@@ -1093,29 +1100,32 @@ export function WalletPlanExportView({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="border-b border-rule pb-4">
+    <div className="flex-1 flex flex-col">
+      <div className="px-6 sm:px-8 py-6 border-b border-rule">
         <h1 className="text-[24px] font-semibold tracking-tight text-ink">
           Wallet, plan & data ownership
         </h1>
         <p className="text-[13.5px] text-muted mt-0.5">
-          Instant walk-in credits, Pro subscription controls, and encrypted
-          archive export.
+          Prepaid walk-in credits, Pro subscription controls, and full encrypted
+          archive downloads.
         </p>
       </div>
 
       {topUpNote && (
-        <p role="status" className="text-[13px] text-brand">
+        <p
+          role="status"
+          className="px-6 sm:px-8 py-2.5 border-b border-rule text-[13px] text-brand"
+        >
           {topUpNote}
         </p>
       )}
 
-      <div className="rounded-[22px] border border-rule bg-surface grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-rule overflow-hidden">
-        <section className="p-6 flex flex-col gap-4">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-rule">
+        <section className="p-6 sm:p-8 flex flex-col gap-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[12.5px] text-muted">Prepaid walk-in wallet</p>
-              <p className="text-[30px] font-semibold text-ink tabular-nums mt-1">
+              <p className="text-[32px] font-semibold text-ink tabular-nums mt-1">
                 {formatInr(wallet.balancePaise)}
               </p>
               <p className="text-[12.5px] text-muted tabular-nums">
@@ -1124,7 +1134,7 @@ export function WalletPlanExportView({
               </p>
             </div>
             {wallet.isLowBalance && (
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[11.5px] font-medium">
+              <span className="px-2.5 py-0.5 rounded-full bg-hold/12 text-hold text-[11.5px] font-medium">
                 Low credits
               </span>
             )}
@@ -1137,7 +1147,7 @@ export function WalletPlanExportView({
                   key={cnt}
                   type="button"
                   onClick={() => void requestTopUpBundle(cnt)}
-                  className="h-8 px-3.5 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] font-medium text-ink tabular-nums"
+                  className="h-8 px-3.5 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] font-medium text-ink tabular-nums transition-colors"
                 >
                   +{cnt} credits ({formatInr(cnt * wallet.feePerWalkInPaise)})
                 </button>
@@ -1146,11 +1156,11 @@ export function WalletPlanExportView({
           )}
 
           {wallet.recentLedger.length > 0 && (
-            <div className="pt-3 border-t border-rule flex flex-col gap-1.5">
-              {wallet.recentLedger.slice(0, 5).map((entry) => (
+            <div className="pt-4 border-t border-rule flex flex-col gap-2">
+              {wallet.recentLedger.slice(0, 6).map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex items-center justify-between text-[12px]"
+                  className="flex items-center justify-between text-[12.5px]"
                 >
                   <span className="text-muted truncate">{entry.description}</span>
                   <span className="font-medium text-ink tabular-nums">
@@ -1163,7 +1173,7 @@ export function WalletPlanExportView({
           )}
         </section>
 
-        <section className="p-6 flex flex-col justify-between gap-5">
+        <section className="p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div>
             <div className="flex items-center justify-between">
               <p className="text-[16px] font-semibold text-ink">
@@ -1177,9 +1187,9 @@ export function WalletPlanExportView({
                   : "Active"}
               </span>
             </div>
-            <p className="text-[13px] text-muted mt-2 leading-relaxed">
+            <p className="text-[13.5px] text-muted mt-2 leading-relaxed">
               {entitlements.planTier === "TRIAL"
-                ? `Usage: ${entitlements.trialBookingsUsed} / ${entitlements.trialBookingQuota} trial bookings. Upgrade to unlock live Niko voice execution, standalone TV feeds, direct patient email Rx, and full archive exports.`
+                ? `Usage: ${entitlements.trialBookingsUsed} / ${entitlements.trialBookingQuota} trial bookings. Cliniq Pro enables live Niko voice execution, standalone TV feeds, direct patient email Rx, and full archive exports.`
                 : "All Pro capabilities — voice execution, TV broadcast streams, direct email Rx, and full clinic exports — are active."}
             </p>
           </div>

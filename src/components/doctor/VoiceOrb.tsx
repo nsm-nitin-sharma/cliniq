@@ -68,51 +68,51 @@ interface OrbPalette {
   cyanAccent: string;
   body: string;
   pinch: string;
-  glow: string;
+  shadowGlow: string;
 }
 
 const STATE_PALETTES: Record<VoiceOrbState, OrbPalette> = {
   idle: {
-    rim: "rgba(34, 91, 255, 0.55)",
+    rim: "rgba(96, 165, 250, 0.72)",
     cyanAccent: "#38BDF8",
     body: "#225BFF",
     pinch: "#F8F4ED",
-    glow: "rgba(34, 91, 255, 0.24)",
+    shadowGlow: "0 0 22px rgba(34, 91, 255, 0.45)",
   },
   listening: {
-    rim: "rgba(56, 189, 248, 0.85)",
+    rim: "rgba(56, 189, 248, 0.95)",
     cyanAccent: "#67E8F9",
     body: "#225BFF",
     pinch: "#FFFFFF",
-    glow: "rgba(56, 189, 248, 0.36)",
+    shadowGlow: "0 0 28px rgba(56, 189, 248, 0.72)",
   },
   thinking: {
-    rim: "rgba(96, 165, 250, 0.78)",
+    rim: "rgba(147, 197, 253, 0.85)",
     cyanAccent: "#93C5FD",
     body: "#1D4ED8",
     pinch: "#FEF08A",
-    glow: "rgba(34, 91, 255, 0.34)",
+    shadowGlow: "0 0 24px rgba(34, 91, 255, 0.58)",
   },
   working: {
-    rim: "rgba(34, 91, 255, 0.88)",
+    rim: "rgba(96, 165, 250, 0.9)",
     cyanAccent: "#38BDF8",
     body: "#1E40AF",
     pinch: "#FFFFFF",
-    glow: "rgba(34, 91, 255, 0.42)",
+    shadowGlow: "0 0 28px rgba(34, 91, 255, 0.75)",
   },
   confirmed: {
-    rim: "rgba(16, 185, 129, 0.85)",
+    rim: "rgba(110, 231, 183, 0.9)",
     cyanAccent: "#6EE7B7",
     body: "#10B981",
     pinch: "#ECFDF5",
-    glow: "rgba(16, 185, 129, 0.32)",
+    shadowGlow: "0 0 26px rgba(16, 185, 129, 0.65)",
   },
   canceled: {
-    rim: "rgba(239, 68, 68, 0.75)",
+    rim: "rgba(252, 165, 165, 0.85)",
     cyanAccent: "#FCA5A5",
     body: "#DC2626",
     pinch: "#FEE2E2",
-    glow: "rgba(239, 68, 68, 0.26)",
+    shadowGlow: "0 0 22px rgba(239, 68, 68, 0.55)",
   },
 };
 
@@ -153,7 +153,6 @@ export function VoiceOrb({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [isRendered, setIsRendered] = useState(true);
 
-  const dockRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mouseRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
   const levelRef = useRef(0);
@@ -195,26 +194,10 @@ export function VoiceOrb({
     };
   }, [getSpeechCtor]);
 
-  // Modern Web Guidance: pause canvas particle loop if tab is hidden or element is skipped.
   useEffect(() => {
-    const el = dockRef.current;
-    if (!el) return;
-
     const onVisibility = () => setIsRendered(!document.hidden);
     document.addEventListener("visibilitychange", onVisibility);
-
-    const onCv = (event: Event) => {
-      const ev = event as Event & { skipped?: boolean };
-      if (typeof ev.skipped === "boolean") {
-        setIsRendered(!ev.skipped && !document.hidden);
-      }
-    };
-    el.addEventListener("contentvisibilityautostatechange", onCv);
-
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      el.removeEventListener("contentvisibilityautostatechange", onCv);
-    };
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
   const stopAudioMeter = useCallback(() => {
@@ -246,7 +229,7 @@ export function VoiceOrb({
       src.connect(analyser);
       analyserRef.current = analyser;
     } catch {
-      // Fallback cadence animation runs if microphone is unavailable.
+      // Fallback harmonic breathing renders cleanly if mic permission is absent.
     }
   }, []);
 
@@ -335,7 +318,7 @@ export function VoiceOrb({
     try {
       wakeRecRef.current?.abort();
     } catch {
-      // pause wake detector cleanly
+      // pause wake listener cleanly
     }
 
     const rec = new SpeechCtor();
@@ -406,7 +389,6 @@ export function VoiceOrb({
     }
   }, [onExecuteAction, onUpgradeRequest, staged, voiceEntitled]);
 
-  // Global Space to speak, Escape to cancel.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing) return;
@@ -451,7 +433,6 @@ export function VoiceOrb({
     stopListeningAndParse,
   ]);
 
-  // Hands-free "Hello Niko" / "Only Niko" continuous wake listener.
   useEffect(() => {
     if (!wakeWordEnabled) {
       try {
@@ -526,20 +507,20 @@ export function VoiceOrb({
     startListening,
   ]);
 
-  // Parametric 3D Volumetric Particle & Harmonic Ribbon Sphere Renderer.
+  // 50px Circular Volumetric Particle Sphere clipped cleanly to 23px radius.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const orbSize = 78;
+    const orbSize = 50;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = orbSize * dpr;
     canvas.height = orbSize * dpr;
 
-    const rows = 36;
-    const pointsPerRow = 74;
+    const rows = 30;
+    const pointsPerRow = 62;
     const freqData = new Uint8Array(64);
     let rafId = 0;
 
@@ -555,9 +536,9 @@ export function VoiceOrb({
       lastFrameMsRef.current = timestamp;
 
       const palette = STATE_PALETTES[orbState];
-      let speedMod = 0.65;
-      let ampMod = 0.88;
-      let pinchEnergy = 0.95;
+      let speedMod = 0.72;
+      let ampMod = 0.92;
+      let pinchEnergy = 1.0;
 
       if (orbState === "listening") {
         if (analyserRef.current) {
@@ -568,27 +549,28 @@ export function VoiceOrb({
           levelRef.current = levelRef.current * 0.72 + norm * 0.28;
         } else {
           levelRef.current =
-            0.25 + 0.22 * Math.sin(timestamp * 0.008) * Math.sin(timestamp * 0.0034);
+            0.28 +
+            0.22 * Math.sin(timestamp * 0.008) * Math.sin(timestamp * 0.0034);
         }
-        speedMod = 1.05;
-        ampMod = 1.1 + levelRef.current * 1.4;
-        pinchEnergy = 1.2;
+        speedMod = 1.1;
+        ampMod = 1.12 + levelRef.current * 1.45;
+        pinchEnergy = 1.25;
       } else if (orbState === "thinking") {
-        speedMod = 1.75;
-        ampMod = 0.95;
+        speedMod = 1.8;
+        ampMod = 0.96;
         pinchEnergy = 1.5;
       } else if (orbState === "working") {
-        speedMod = 1.4;
-        ampMod = 1.25;
+        speedMod = 1.45;
+        ampMod = 1.22;
         pinchEnergy = 1.35;
       } else if (orbState === "confirmed") {
-        speedMod = 0.8;
-        ampMod = 0.72;
+        speedMod = 0.85;
+        ampMod = 0.75;
         pinchEnergy = 1.3;
       } else if (orbState === "canceled") {
-        speedMod = 0.25;
-        ampMod = 0.4;
-        pinchEnergy = 0.6;
+        speedMod = 0.3;
+        ampMod = 0.45;
+        pinchEnergy = 0.65;
       } else {
         levelRef.current *= 0.85;
       }
@@ -609,57 +591,41 @@ export function VoiceOrb({
 
       const cx = orbSize / 2;
       const cy = orbSize / 2;
-      const R = orbSize * 0.43;
+      const R = orbSize * 0.46;
 
-      // Dark obsidian inner core backdrop makes the cobalt particle sheet gleam cleanly.
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.clip();
+
       const sphereBg = ctx.createRadialGradient(
         cx - R * 0.25,
-        cy - R * 0.28,
+        cy - R * 0.25,
         R * 0.08,
         cx,
         cy,
         R
       );
-      sphereBg.addColorStop(0, "rgba(28, 36, 56, 0.96)");
-      sphereBg.addColorStop(0.75, "rgba(12, 16, 26, 0.98)");
-      sphereBg.addColorStop(1, "rgba(9, 12, 19, 1)");
+      sphereBg.addColorStop(0, "#1D263E");
+      sphereBg.addColorStop(0.7, "#0D1322");
+      sphereBg.addColorStop(1, "#070A12");
       ctx.fillStyle = sphereBg;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(0, 0, orbSize, orbSize);
 
-      // Ambient backlight halo
-      const bgGlow = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.18);
-      bgGlow.addColorStop(0, palette.glow);
-      bgGlow.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = bgGlow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.18, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Outer specular rim ring
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.strokeStyle = palette.rim;
-      ctx.lineWidth = 1.15;
-      ctx.stroke();
-
-      // 3D Parametric Harmonic Sheet
-      const rotY = t * 0.34 + mouseRef.current.x;
-      const rotX = Math.sin(t * 0.2) * 0.24 + mouseRef.current.y;
+      const rotY = t * 0.38 + mouseRef.current.x;
+      const rotX = Math.sin(t * 0.22) * 0.26 + mouseRef.current.y;
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const cosX = Math.cos(rotX);
       const sinX = Math.sin(rotX);
-      const perspective = 210;
-      const focalPhase = (t * 0.52) % (Math.PI * 2);
+      const perspective = 160;
+      const focalPhase = (t * 0.56) % (Math.PI * 2);
 
       ctx.globalCompositeOperation = "lighter";
 
       for (let rIdx = 0; rIdx < rows; rIdx++) {
         const wOffset = (rIdx / (rows - 1) - 0.5) * 2;
-        const isCyanRail = wOffset < -0.6;
-        const isRimRail = wOffset > 0.6;
+        const isCyanRail = wOffset < -0.58;
+        const isRimRail = wOffset > 0.58;
 
         for (let pIdx = 0; pIdx < pointsPerRow; pIdx++) {
           const u = (pIdx / pointsPerRow) * Math.PI * 2;
@@ -667,20 +633,20 @@ export function VoiceOrb({
             Math.sin(u - focalPhase),
             Math.cos(u - focalPhase)
           );
-          const pinch = Math.exp(-((angleDiff * 3.1) ** 2)) * pinchEnergy;
+          const pinch = Math.exp(-((angleDiff * 3) ** 2)) * pinchEnergy;
 
-          const theta = u + t * 0.2;
+          const theta = u + t * 0.22;
           const sCurve =
-            0.68 * Math.cos(u + t * 0.28) + 0.24 * Math.sin(2 * u - t * 0.42);
+            0.66 * Math.cos(u + t * 0.3) + 0.24 * Math.sin(2 * u - t * 0.44);
           const basePhi = Math.PI * 0.5 + sCurve * ampMod;
           const spread =
             wOffset *
-            0.42 *
-            (0.35 + 0.65 * Math.sin(u + t * 0.3) ** 2) *
-            (1 - pinch * 0.82);
+            0.44 *
+            (0.35 + 0.65 * Math.sin(u + t * 0.32) ** 2) *
+            (1 - pinch * 0.8);
 
           const phi = basePhi + spread;
-          const rDist = R * (0.9 - pinch * 0.24);
+          const rDist = R * (0.86 - pinch * 0.2);
 
           const x0 = rDist * Math.sin(phi) * Math.cos(theta);
           const y0 = rDist * Math.cos(phi);
@@ -697,20 +663,20 @@ export function VoiceOrb({
           const depthNorm = Math.max(0, Math.min(1, (z2 + R) / (R * 2)));
 
           let pColor = palette.body;
-          let pAlpha = 0.22 + depthNorm * 0.4;
+          let pAlpha = 0.28 + depthNorm * 0.48;
           let pSize = 0.9;
 
-          if (pinch > 0.4) {
+          if (pinch > 0.38) {
             pColor = palette.pinch;
-            pAlpha = Math.min(1, 0.55 + pinch * 0.45);
-            pSize = 1.25;
+            pAlpha = Math.min(1, 0.6 + pinch * 0.4);
+            pSize = 1.15;
           } else if (isCyanRail) {
             pColor = palette.cyanAccent;
-            pAlpha = 0.28 + depthNorm * 0.46;
-            pSize = 1;
+            pAlpha = 0.34 + depthNorm * 0.5;
+            pSize = 0.95;
           } else if (isRimRail) {
             pColor = palette.rim;
-            pAlpha = 0.24 + depthNorm * 0.35;
+            pAlpha = 0.28 + depthNorm * 0.4;
           }
 
           ctx.fillStyle = pColor;
@@ -719,13 +685,12 @@ export function VoiceOrb({
         }
       }
 
-      // Luminous Caustic Pinch Hotspot
       const fSCurve =
-        0.68 * Math.cos(focalPhase + t * 0.28) +
-        0.24 * Math.sin(2 * focalPhase - t * 0.42);
+        0.66 * Math.cos(focalPhase + t * 0.3) +
+        0.24 * Math.sin(2 * focalPhase - t * 0.44);
       const fPhi = Math.PI * 0.5 + fSCurve * ampMod;
-      const fTheta = focalPhase + t * 0.2;
-      const fR = R * 0.66;
+      const fTheta = focalPhase + t * 0.22;
+      const fR = R * 0.62;
       const fx0 = fR * Math.sin(fPhi) * Math.cos(fTheta);
       const fy0 = fR * Math.cos(fPhi);
       const fz0 = fR * Math.sin(fPhi) * Math.sin(fTheta);
@@ -737,25 +702,24 @@ export function VoiceOrb({
       const fpx = cx + fx1 * ff;
       const fpy = cy + fy1 * ff;
 
-      const flare = ctx.createRadialGradient(fpx, fpy, 0, fpx, fpy, R * 0.32);
+      const flare = ctx.createRadialGradient(fpx, fpy, 0, fpx, fpy, R * 0.38);
       flare.addColorStop(0, palette.pinch);
       flare.addColorStop(0.45, palette.cyanAccent);
       flare.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = flare;
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.9;
       ctx.beginPath();
-      ctx.arc(fpx, fpy, R * 0.32, 0, Math.PI * 2);
+      ctx.arc(fpx, fpy, R * 0.38, 0, Math.PI * 2);
       ctx.fill();
 
-      // Top glass specular crescent
       ctx.globalCompositeOperation = "source-over";
       const gloss = ctx.createLinearGradient(cx, cy - R, cx, cy);
-      gloss.addColorStop(0, "rgba(255,255,255,0.28)");
-      gloss.addColorStop(0.6, "rgba(255,255,255,0)");
+      gloss.addColorStop(0, "rgba(255,255,255,0.34)");
+      gloss.addColorStop(0.65, "rgba(255,255,255,0)");
       ctx.fillStyle = gloss;
       ctx.globalAlpha = 1;
       ctx.beginPath();
-      ctx.ellipse(cx, cy - R * 0.44, R * 0.62, R * 0.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy - R * 0.44, R * 0.62, R * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
@@ -801,26 +765,22 @@ export function VoiceOrb({
 
   return (
     <div
-      ref={dockRef}
       style={
         {
           "--dock-offset": `${sidebarOffsetPx / 2}px`,
-          contentVisibility: "auto",
-          containIntrinsicSize: "auto 96px",
         } as React.CSSProperties
       }
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 md:translate-x-[calc(-50%+var(--dock-offset))] z-40 w-[calc(100%-24px)] max-w-[540px] flex flex-col items-center gap-2.5 pointer-events-none print:hidden transition-all duration-200 ease-out"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 md:translate-x-[calc(-50%+var(--dock-offset))] z-40 w-[calc(100%-24px)] max-w-[548px] flex flex-col items-center gap-2.5 pointer-events-none print:hidden transition-transform duration-200 ease-out motion-reduce:transition-none"
     >
-      {/* Expanded Staged Confirmation / Typing Sheet */}
       {(staged || composerOpen || lastUndo) && (
-        <div className="w-full rounded-2xl bg-[#11151E]/95 text-white border border-white/14 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(12,15,22,0.55)] p-3.5 flex flex-col gap-2.5 pointer-events-auto">
+        <div className="w-full rounded-2xl bg-dock/95 text-white border border-white/14 backdrop-blur-2xl cliniq-dock-sheet p-3.5 flex flex-col gap-2.5 pointer-events-auto">
           {staged && (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      staged.scope === "PATIENT" ? "bg-[#225BFF]" : "bg-[#38BDF8]"
+                      staged.scope === "PATIENT" ? "bg-brand" : "bg-brand-soft"
                     }`}
                   />
                   <span className="text-[11.5px] font-medium text-white/75">
@@ -833,7 +793,7 @@ export function VoiceOrb({
                   type="button"
                   onClick={cancelAll}
                   aria-label="Cancel staged voice action"
-                  className="text-white/55 hover:text-white p-0.5"
+                  className="text-white/55 hover:text-white p-0.5 transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -844,8 +804,8 @@ export function VoiceOrb({
               </p>
 
               {staged.allergyConflict && (
-                <div className="flex items-start gap-2 rounded-xl bg-red-500/18 border border-red-400/35 px-3 py-2 text-[12px] text-red-200">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 rounded-xl bg-alert/18 border border-alert/40 px-3 py-2 text-[12px] text-white">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-alert" />
                   <span>{staged.allergyConflict}</span>
                 </div>
               )}
@@ -856,7 +816,7 @@ export function VoiceOrb({
                     <button
                       type="button"
                       onClick={onUpgradeRequest}
-                      className="flex-1 h-8 rounded-full bg-[#225BFF] text-white text-[12.5px] font-medium px-4 hover:opacity-92 transition-opacity"
+                      className="flex-1 h-8 rounded-full bg-brand text-white text-[12.5px] font-medium px-4 hover:opacity-92 transition-opacity"
                     >
                       Upgrade to Pro to execute voice edits
                     </button>
@@ -864,7 +824,7 @@ export function VoiceOrb({
                     <button
                       type="button"
                       onClick={() => void confirmStaged()}
-                      className="flex-1 h-8 rounded-full bg-[#225BFF] text-white text-[12.5px] font-medium px-4 inline-flex items-center justify-center gap-1.5 hover:opacity-92 transition-opacity"
+                      className="flex-1 h-8 rounded-full bg-brand text-white text-[12.5px] font-medium px-4 inline-flex items-center justify-center gap-1.5 hover:opacity-92 transition-opacity"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>
@@ -875,7 +835,7 @@ export function VoiceOrb({
                   <button
                     type="button"
                     onClick={cancelAll}
-                    className="h-8 px-3.5 rounded-full bg-white/10 hover:bg-white/16 text-[12.5px] font-medium text-white/85"
+                    className="h-8 px-3.5 rounded-full bg-white/10 hover:bg-white/16 text-[12.5px] font-medium text-white/85 transition-colors"
                   >
                     Cancel
                   </button>
@@ -906,7 +866,7 @@ export function VoiceOrb({
                 <button
                   type="submit"
                   aria-label="Run command"
-                  className="absolute right-1.5 top-1.5 h-6 w-6 rounded-lg bg-[#225BFF] text-white inline-flex items-center justify-center"
+                  className="absolute right-1.5 top-1.5 h-6 w-6 rounded-lg bg-brand text-white inline-flex items-center justify-center"
                 >
                   <CornerDownLeft className="h-3 w-3" />
                 </button>
@@ -939,7 +899,7 @@ export function VoiceOrb({
                   await onUndoLast(lastUndo.logId);
                   setLastUndo(null);
                 }}
-                className="shrink-0 inline-flex items-center gap-1 font-medium text-[#60A5FA] hover:underline"
+                className="shrink-0 inline-flex items-center gap-1 font-medium text-brand-soft hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Undo</span>
@@ -949,13 +909,12 @@ export function VoiceOrb({
         </div>
       )}
 
-      {/* Sleek Bottom-Center Dynamic Hardware Pill + Levitating 3D Volumetric Sphere */}
+      {/* Sleek Bottom-Center Hardware Pill */}
       <div
         role="region"
         aria-label="Niko Voice Dock"
-        className="relative h-[58px] pl-3.5 pr-2.5 rounded-full bg-[#11151E]/92 dark:bg-[#161B26]/95 border border-white/14 backdrop-blur-2xl shadow-[0_20px_50px_-10px_rgba(12,15,22,0.45)] flex items-center gap-3 pointer-events-auto"
+        className="h-[64px] pl-2 pr-3 rounded-full bg-dock/95 dark:bg-dock-elevated/95 border border-white/14 backdrop-blur-2xl cliniq-dock-shell flex items-center gap-3 pointer-events-auto"
       >
-        {/* Protruding 3D Parametric Particle Sphere */}
         <button
           type="button"
           onClick={() =>
@@ -979,27 +938,27 @@ export function VoiceOrb({
               ? "Finish speaking"
               : "Activate Niko voice orb (Space)"
           }
-          className={`relative -mt-3 -ml-1.5 h-[78px] w-[78px] shrink-0 rounded-full flex items-center justify-center transition-transform duration-200 active:scale-95 ${
-            orbState === "listening" ? "scale-[1.06]" : "hover:scale-[1.03]"
+          style={{ boxShadow: STATE_PALETTES[orbState].shadowGlow }}
+          className={`relative h-[50px] w-[50px] shrink-0 rounded-full flex items-center justify-center ring-1 ring-white/20 transition-transform duration-200 motion-reduce:transition-none active:scale-95 ${
+            orbState === "listening" ? "scale-[1.06]" : "hover:scale-[1.04]"
           }`}
         >
           <canvas
             ref={canvasRef}
             aria-hidden="true"
-            className="h-[78px] w-[78px] block pointer-events-none"
+            className="h-[50px] w-[50px] rounded-full block pointer-events-none"
           />
           {orbState === "confirmed" ? (
             <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <Check className="h-5 w-5 text-emerald-300" strokeWidth={2.5} />
+              <Check className="h-4.5 w-4.5 text-tv-live" strokeWidth={2.5} />
             </span>
           ) : orbState === "listening" ? (
-            <span className="absolute bottom-2.5 right-2.5 h-4 w-4 rounded-full bg-[#225BFF] border border-white/60 flex items-center justify-center pointer-events-none">
+            <span className="absolute bottom-0 right-0 h-4 w-4 rounded-full bg-brand border border-white flex items-center justify-center pointer-events-none">
               <Mic className="h-2.5 w-2.5 text-white" />
             </span>
           ) : null}
         </button>
 
-        {/* Live Context Whisper */}
         <div
           onClick={() =>
             orbState === "listening"
@@ -1011,13 +970,12 @@ export function VoiceOrb({
           <p
             role="status"
             aria-live="polite"
-            className="text-[12.5px] font-medium text-white truncate max-w-[240px] sm:max-w-[290px]"
+            className="text-[12.5px] font-medium text-white truncate max-w-[240px] sm:max-w-[300px]"
           >
             {contextHint}
           </p>
         </div>
 
-        {/* Minimal Hardware Controls */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -1031,7 +989,7 @@ export function VoiceOrb({
             }
             className={`h-8 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
               wakeWordEnabled
-                ? "bg-[#225BFF] text-white"
+                ? "bg-brand text-white"
                 : "bg-white/8 text-white/75 hover:text-white disabled:opacity-35"
             }`}
           >
@@ -1049,7 +1007,7 @@ export function VoiceOrb({
             title="Type command"
             className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition-colors ${
               composerOpen
-                ? "bg-white text-[#11151E]"
+                ? "bg-white text-dock"
                 : "bg-white/8 text-white/75 hover:text-white"
             }`}
           >
@@ -1062,7 +1020,7 @@ export function VoiceOrb({
               onClick={cancelAll}
               aria-label="Cancel (Escape)"
               title="Cancel (Esc)"
-              className="h-8 w-8 rounded-full bg-red-500/20 text-red-300 hover:bg-red-500/30 inline-flex items-center justify-center"
+              className="h-8 w-8 rounded-full bg-alert/20 text-white hover:bg-alert/35 inline-flex items-center justify-center transition-colors"
             >
               <X className="h-3.5 w-3.5" />
             </button>
