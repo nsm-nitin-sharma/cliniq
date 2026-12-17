@@ -1,0 +1,8 @@
+# Cliniq Workspace Rules (`rule.md`)
+
+1. **Living Documentation Sync**: Whenever the user introduces a new design invariant (colors, typography, spacing, motion, components) or a new product/engineering requirement, **immediately** update `design.md`, `plan.md`, and `rule.md` (keeping `.agents/rules/living-docs.md` in sync) before or alongside implementation.
+2. **Design Invariants**: Always read and enforce `design.md` (`#F8F4ED` Primary Canvas, `#225BFF` Primary Accent, Apple Design physics, Modern Web Guidance native primitives, Unslop & Hallmark quality gates).
+3. **Git Branch & Milestone Discipline**: Never push to `main`. All commits and pushes go exclusively to the `ai` branch, and **every completed milestone or significant achievement must be committed and pushed to `ai`**.
+4. **Zero-Rework Future-Proof Database**: Architect schemas upfront with founder foresight (multi-clinic support, Razorpay Route payout fields, promoted search slots, audit trails, email Rx logs, soft deletes, and `metadata` JSONB extensibility) so upcoming phases and business growth require no breaking schema rewrites.
+5. **Strict 1-Person-Per-Slot Lock**: Enforce at database level (`tstzrange` + `btree_gist` `EXCLUDE USING gist`) plus atomic hold/webhook idempotency so two or more people can **never** book the same or overlapping slot under any concurrency.
+6. **Hardcore Security & Lightning Performance**: Free-tier/open-source stack with fail-closed auth, strict tenant isolation, PgBouncer pooling, indexed queries, Zod validation, and zero secrets ever exposed in client code (`NEXT_PUBLIC_*`) or git history.
