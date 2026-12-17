@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
@@ -28,6 +29,10 @@ import {
   TeamManagementView,
   WalletPlanExportView,
 } from "@/components/doctor/ClinicOperationsViews";
+import {
+  ClinicalFlowWave,
+  DotNumber,
+} from "@/components/doctor/ClinicalVisuals";
 import { ConsultationWorkspace } from "@/components/doctor/ConsultationWorkspace";
 import { VoiceOrb } from "@/components/doctor/VoiceOrb";
 import type {
@@ -836,17 +841,20 @@ export function DoctorDashboardClient({
 
   const activeAppt = queue.find((q) => q.id === activeAppointmentId) ?? null;
   const upNext = queue.filter((q) => q.id !== activeAppointmentId).slice(0, 4);
-  const railWidthPx = sidebarCollapsed ? 64 : 228;
-  const formattedToday = new Date().toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const railWidthPx = sidebarCollapsed ? 80 : 244;
+  const [formattedToday] = useState(() =>
+    new Date().toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    })
+  );
+  const reducedMotion = useReducedMotion();
 
   const renderNavGroup = (label: string, items: typeof CLINICAL_NAV) => (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-1">
       {!sidebarCollapsed && (
-        <span className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted">
+        <span className="px-3 pt-2 pb-1 text-[11px] font-semibold text-muted/80">
           {label}
         </span>
       )}
@@ -860,17 +868,30 @@ export function DoctorDashboardClient({
             onClick={() => setSection(item.key)}
             title={sidebarCollapsed ? item.label : undefined}
             aria-current={active ? "page" : undefined}
-            className={`h-8.5 rounded-lg px-2.5 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
-              active
-                ? "bg-surface text-ink cliniq-pill-shadow ring-1 ring-rule"
-                : "text-muted hover:text-ink hover:bg-surface/55"
+            className={`relative h-9.5 rounded-full px-3 flex items-center gap-2.5 text-[13px] font-medium transition-colors ${
+              active ? "text-surface" : "text-muted hover:text-ink hover:bg-recessed/70"
             } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
           >
+            {active && (
+              <motion.span
+                layoutId="railActivePill"
+                transition={
+                  reducedMotion
+                    ? { duration: 0.05 }
+                    : { type: "spring", stiffness: 420, damping: 34 }
+                }
+                className="absolute inset-0 rounded-full bg-ink cliniq-pill-shadow"
+              />
+            )}
             <Icon
-              className={`h-4 w-4 shrink-0 ${active ? "text-brand" : ""}`}
+              className={`relative z-10 h-4 w-4 shrink-0 ${
+                active ? "text-brand-soft" : ""
+              }`}
               strokeWidth={1.8}
             />
-            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+            {!sidebarCollapsed && (
+              <span className="relative z-10 truncate">{item.label}</span>
+            )}
           </button>
         );
       })}
@@ -878,193 +899,210 @@ export function DoctorDashboardClient({
   );
 
   return (
-    <div className="min-h-screen bg-surface text-ink flex">
-      {/* LEFT RECESSED WARM STONE RAIL */}
-      <aside
-        aria-label="Doctor workspace navigation"
-        className={`hidden md:flex flex-col shrink-0 border-r border-rule bg-ivory sticky top-0 h-screen print:hidden ${
-          sidebarCollapsed ? "w-[64px]" : "w-[228px]"
-        }`}
-      >
-        <div className="h-14 px-3.5 flex items-center justify-between gap-2 border-b border-rule">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2.5 min-w-0"
-            title="Cliniq home"
-          >
-            <Image
-              src="/brand/cliniq-logo.png"
-              alt="Cliniq"
-              width={24}
-              height={24}
-              className="h-6 w-6 object-contain shrink-0"
-            />
-            {!sidebarCollapsed && (
-              <span className="text-[13.5px] font-semibold text-ink truncate">
-                {workspace.clinic.name}
-              </span>
-            )}
-          </Link>
+    <div className="min-h-screen cliniq-mesh-ivory text-ink flex">
+      {/* FLOATING TRANSLUCENT GLASS NAVIGATION RAIL */}
+      <div className="hidden md:flex shrink-0 p-3 pr-0 print:hidden">
+        <aside
+          aria-label="Doctor workspace navigation"
+          className={`cliniq-glass-rail rounded-3xl flex flex-col sticky top-3 h-[calc(100vh-24px)] overflow-hidden ${
+            sidebarCollapsed ? "w-[68px]" : "w-[232px]"
+          }`}
+        >
+          <div className="h-14 px-3.5 flex items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2.5 min-w-0"
+              title="Cliniq home"
+            >
+              <Image
+                src="/brand/cliniq-logo.png"
+                alt="Cliniq"
+                width={26}
+                height={26}
+                className="h-6.5 w-6.5 object-contain shrink-0"
+              />
+              {!sidebarCollapsed && (
+                <span className="cliniq-heading-face text-[15px] text-ink truncate">
+                  {workspace.clinic.name}
+                </span>
+              )}
+            </Link>
 
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title="Toggle sidebar ([)"
-            className="h-7 w-7 rounded-md text-muted hover:text-ink hover:bg-surface inline-flex items-center justify-center shrink-0 transition-colors"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-3.5 w-3.5" />
-            ) : (
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </div>
-
-        <nav className="flex-1 px-2.5 py-3 flex flex-col gap-3">
-          {renderNavGroup("Clinical", CLINICAL_NAV)}
-          {renderNavGroup("Practice", PRACTICE_NAV)}
-        </nav>
-
-        <div className="p-2.5 border-t border-rule flex flex-col gap-2">
-          {!sidebarCollapsed && workspace.doctor && (
-            <div className="px-2 py-1.5">
-              <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-ok shrink-0" />
-                <p className="text-[12.5px] font-semibold text-ink truncate">
-                  {workspace.doctor.displayName}
-                </p>
-              </div>
-              <p className="text-[11px] text-muted truncate pl-3">
-                {workspace.doctor.specialty}
-              </p>
-            </div>
-          )}
-
-          <div
-            className={`flex items-center gap-1.5 ${
-              sidebarCollapsed ? "flex-col" : "justify-between"
-            }`}
-          >
             <button
               type="button"
-              onClick={() => applyThemeMode()}
-              aria-label="Toggle color theme"
-              className="h-8 w-8 rounded-lg bg-surface hover:bg-recessed border border-rule text-ink inline-flex items-center justify-center transition-colors"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title="Toggle sidebar ([)"
+              className="h-7.5 w-7.5 rounded-full text-muted hover:text-ink hover:bg-recessed inline-flex items-center justify-center shrink-0 transition-colors"
             >
-              {darkMode ? (
-                <Sun className="h-3.5 w-3.5" />
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-3.5 w-3.5" />
               ) : (
-                <Moon className="h-3.5 w-3.5" />
+                <PanelLeftClose className="h-3.5 w-3.5" />
               )}
             </button>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => signOut({ redirectTo: "/" })}
-              title="Sign out"
-              className={`h-8 rounded-lg bg-surface hover:bg-recessed border border-rule text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                sidebarCollapsed ? "w-8 px-0" : "flex-1 px-3"
+          <nav className="flex-1 px-2.5 py-2 flex flex-col gap-3">
+            {renderNavGroup("Clinical", CLINICAL_NAV)}
+            {renderNavGroup("Practice", PRACTICE_NAV)}
+          </nav>
+
+          <div className="p-3 border-t border-rule flex flex-col gap-2.5">
+            {!sidebarCollapsed && workspace.doctor && (
+              <div className="px-2 py-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-ok shrink-0" />
+                  <p className="text-[12.5px] font-semibold text-ink truncate">
+                    {workspace.doctor.displayName}
+                  </p>
+                </div>
+                <p className="text-[11px] text-muted truncate pl-3">
+                  {workspace.doctor.specialty}
+                </p>
+              </div>
+            )}
+
+            <div
+              className={`flex items-center gap-1.5 ${
+                sidebarCollapsed ? "flex-col" : "justify-between"
               }`}
             >
-              <LogOut className="h-3.5 w-3.5" />
-              {!sidebarCollapsed && <span>Sign out</span>}
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex print:hidden">
-          <div
-            className="fixed inset-0 cliniq-scrim"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <nav className="relative z-10 w-[264px] bg-surface border-r border-rule h-full p-4 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between pb-3 border-b border-rule mb-2">
-              <span className="font-semibold text-[15px] text-ink">
-                {workspace.clinic.name}
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="h-8 w-8 rounded-lg bg-recessed inline-flex items-center justify-center"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {ALL_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setSection(item.key);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`h-10 rounded-xl px-3 flex items-center gap-3 text-[13.5px] font-medium ${
-                    active ? "bg-ink text-surface" : "text-ink hover:bg-recessed"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-            <div className="mt-auto pt-3 border-t border-rule flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => applyThemeMode()}
-                className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-2"
+                aria-label="Toggle color theme"
+                className="h-8.5 w-8.5 rounded-full bg-recessed hover:bg-ice border border-rule text-ink inline-flex items-center justify-center transition-colors"
               >
                 {darkMode ? (
-                  <Sun className="h-4 w-4" />
+                  <Sun className="h-3.5 w-3.5" />
                 ) : (
-                  <Moon className="h-4 w-4" />
+                  <Moon className="h-3.5 w-3.5" />
                 )}
-                <span>{darkMode ? "Light" : "Dark"}</span>
               </button>
+
               <button
                 type="button"
                 onClick={() => signOut({ redirectTo: "/" })}
-                className="h-9 px-3 rounded-lg bg-recessed text-[12.5px] font-medium inline-flex items-center gap-1.5"
+                title="Sign out"
+                className={`h-8.5 rounded-full bg-recessed hover:bg-ice border border-rule text-ink text-[12px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  sidebarCollapsed ? "w-8.5 px-0" : "flex-1 px-3"
+                }`}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
+                {!sidebarCollapsed && <span>Sign out</span>}
               </button>
             </div>
-          </nav>
-        </div>
-      )}
+          </div>
+        </aside>
+      </div>
 
-      {/* RIGHT INTEGRATED APPLICATION SURFACE */}
+      {/* MOBILE DRAWER */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex print:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 cliniq-scrim"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <motion.nav
+              initial={reducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              className="relative z-10 w-64 bg-surface border-r border-rule h-full p-4 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-rule mb-2">
+                <span className="cliniq-heading-face text-[16px] text-ink">
+                  {workspace.clinic.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="h-8 w-8 rounded-full bg-recessed inline-flex items-center justify-center"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {ALL_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = section === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setSection(item.key);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`h-10 rounded-full px-3.5 flex items-center gap-3 text-[13.5px] font-medium ${
+                      active ? "bg-ink text-surface" : "text-ink hover:bg-recessed"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+              <div className="mt-auto pt-3 border-t border-rule flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => applyThemeMode()}
+                  className="h-9 px-3 rounded-full bg-recessed text-[12.5px] font-medium inline-flex items-center gap-2"
+                >
+                  {darkMode ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                  <span>{darkMode ? "Light" : "Dark"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => signOut({ redirectTo: "/" })}
+                  className="h-9 px-3 rounded-full bg-recessed text-[12.5px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </motion.nav>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* RIGHT WORKSPACE STUDIO CANVAS */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Single Slim 56px Top Command Bar */}
-        <header className="h-14 border-b border-rule px-5 sm:px-7 flex items-center justify-between gap-3 sticky top-0 z-20 bg-surface/90 backdrop-blur-xl print:hidden">
+        {/* Airy Inset Top Command Strip */}
+        <header className="px-4 sm:px-6 lg:px-8 pt-4 pb-1 flex items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="md:hidden h-8 w-8 rounded-lg bg-recessed inline-flex items-center justify-center text-ink"
+              className="md:hidden h-9 w-9 rounded-full bg-surface border border-rule inline-flex items-center justify-center text-ink"
             >
               <Menu className="h-4 w-4" />
             </button>
 
-            <span className="text-[13.5px] font-semibold text-ink truncate">
-              {ALL_NAV.find((n) => n.key === section)?.label}
-            </span>
-            <span className="hidden sm:inline text-rule">·</span>
-            <span className="hidden sm:inline text-[12.5px] text-muted tabular-nums truncate">
+            <span className="px-3.5 py-1.5 rounded-full bg-surface/85 border border-rule text-[12.5px] font-medium text-ink tabular-nums truncate">
               {formattedToday}
             </span>
+
             {activeAppt && (
-              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-medium">
-                {activeAppt.tokenLabel ?? "Serving"} · {activeAppt.patientName}
-              </span>
+              <button
+                type="button"
+                onClick={() => setSection("consult")}
+                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-ok/15 text-ink text-[12.5px] font-medium hover:bg-ok/25 transition-colors"
+              >
+                <span className="h-2 w-2 rounded-full bg-ok" />
+                <span>
+                  {activeAppt.tokenLabel ?? "Serving"} · {activeAppt.patientName}
+                </span>
+              </button>
             )}
           </div>
 
@@ -1072,11 +1110,11 @@ export function DoctorDashboardClient({
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="h-8 px-3 rounded-full bg-recessed hover:bg-secondary-pill text-[12.5px] text-muted hover:text-ink inline-flex items-center gap-2 transition-colors"
+              className="h-9.5 px-3.5 rounded-full bg-surface hover:bg-ice active:scale-95 disabled:opacity-45 border border-rule text-[12.5px] text-muted hover:text-ink inline-flex items-center gap-2 transition-colors"
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Find patient</span>
-              <kbd className="hidden md:inline text-[10.5px] px-1.5 py-0.5 rounded bg-surface text-muted tabular-nums">
+              <kbd className="hidden md:inline text-[10.5px] px-1.5 py-0.5 rounded bg-recessed text-muted tabular-nums">
                 ⌘K
               </kbd>
             </button>
@@ -1085,9 +1123,9 @@ export function DoctorDashboardClient({
               <button
                 type="button"
                 onClick={() => setShowUpgradeBanner((v) => !v)}
-                className="h-8 px-3 rounded-full bg-ink text-surface text-[12px] font-medium inline-flex items-center gap-1.5 tabular-nums hover:opacity-92 transition-opacity"
+                className="h-9.5 px-3.5 rounded-full bg-ink text-surface text-[12px] font-medium inline-flex items-center gap-1.5 tabular-nums hover:opacity-90 transition-opacity"
               >
-                <Sparkles className="h-3 w-3 text-brand-soft" />
+                <Sparkles className="h-3.5 w-3.5 text-brand-soft" />
                 <span>
                   {workspace.entitlements.daysLeftInTrial}d trial · Pro
                 </span>
@@ -1096,31 +1134,38 @@ export function DoctorDashboardClient({
           </div>
         </header>
 
-        {showUpgradeBanner && (
-          <div className="bg-ice border-b border-brand/25 px-6 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden">
-            <span className="text-ink">
-              <strong>Cliniq Pro</strong> adds live Niko voice execution,
-              Waiting Room TV streams, Direct Email Rx, and Full Clinic Export.
-            </span>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/#pricing"
-                className="h-7 px-3.5 rounded-full bg-brand text-white text-[12px] font-medium inline-flex items-center"
-              >
-                View Pro plans
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowUpgradeBanner(false)}
-                className="text-muted hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
+        <AnimatePresence>
+          {showUpgradeBanner && (
+            <motion.div
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              className="mx-4 sm:mx-6 lg:mx-8 mt-3 cliniq-bento-ice px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] print:hidden"
+            >
+              <span className="text-ink">
+                <strong>Cliniq Pro</strong> adds live Niko voice execution,
+                Waiting Room TV streams, Direct Email Rx, and Full Clinic Export.
+              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/#pricing"
+                  className="h-8 px-4 rounded-full bg-brand text-white text-[12px] font-medium inline-flex items-center"
+                >
+                  View Pro plans
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeBanner(false)}
+                  className="h-8 w-8 rounded-full bg-surface text-muted hover:text-ink inline-flex items-center justify-center"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <main className="flex-1 flex flex-col pb-28">
+        <main className="flex-1 flex flex-col pb-32">
           {section === "consult" && (
             <ConsultationWorkspace
               clinicName={workspace.clinic.name}
@@ -1208,72 +1253,84 @@ export function DoctorDashboardClient({
           )}
 
           {section === "tv" && (
-            <div className="p-6 sm:p-8 flex flex-col gap-6">
+            <div className="p-4 sm:p-6 lg:px-8 flex flex-col gap-6 max-w-[1440px] w-full mx-auto">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h1 className="text-[24px] font-semibold tracking-tight text-ink">
+                  <p className="text-[12px] font-semibold text-brand flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+                    <span>Reception screen · Real-time SSE</span>
+                  </p>
+                  <h1 className="cliniq-heading-face text-[30px] sm:text-[34px] text-ink mt-1">
                     Waiting room TV feed
                   </h1>
-                  <p className="text-[13.5px] text-muted mt-0.5">
-                    Real-time SSE stream synced whenever you start or advance
-                    consultations.
-                  </p>
                 </div>
                 <a
                   href={`/tv/${workspace.clinic.slug}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="h-9 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
+                  className="h-10 px-5 rounded-full bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
                 >
-                  <span>Open display</span>
+                  <span>Open full screen TV</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
 
-              <div className="rounded-3xl bg-tv text-white p-7 sm:p-10 flex flex-col gap-7 border border-white/10">
-                <div className="flex items-center justify-between text-[13px] text-white/65">
-                  <span>{workspace.clinic.name} · Reception screen</span>
-                  <span>
+              <div className="cliniq-mesh-cobalt rounded-3xl p-7 sm:p-10 overflow-hidden flex flex-col gap-8">
+                <div aria-hidden="true" className="cliniq-grain" />
+
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[13px] text-white/75 font-medium">
+                    {workspace.clinic.name} · Display preview
+                  </span>
+                  <span className="px-3 py-1 rounded-full bg-white/10 text-[12px] text-white/85 font-medium">
                     {workspace.entitlements.features.WAITING_ROOM_TV
                       ? "Live SSE stream active"
                       : "Preview · Pro includes standalone TV"}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                  <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-6">
-                    <p className="text-[12px] text-brand-soft font-medium">
-                      Now serving
-                    </p>
-                    <p className="text-[34px] font-semibold tracking-tight mt-2">
+                <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-6 rounded-3xl bg-white/10 border border-white/15 p-6 sm:p-7 flex flex-col gap-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[12px] text-brand-soft font-semibold">
+                        Now serving
+                      </p>
+                      <DotNumber
+                        value={activeAppt?.tokenLabel ?? "00"}
+                        size="sm"
+                        tone="ivory"
+                      />
+                    </div>
+                    <p className="cliniq-heading-face text-[32px] sm:text-[38px] text-white leading-tight">
                       {activeAppt?.patientName ?? "Ready for next patient"}
                     </p>
-                    <p className="text-[14px] text-white/70 mt-1.5 tabular-nums">
+                    <ClinicalFlowWave tone="ivory" />
+                    <p className="text-[13.5px] text-white/75 tabular-nums">
                       {activeAppt
                         ? `${activeAppt.tokenLabel ?? ""} · ${activeAppt.cabinLabel ?? "Consult Room 1"}`
                         : "Waiting room clear"}
                     </p>
                   </div>
 
-                  <div className="flex flex-col gap-2.5">
-                    <p className="text-[12px] text-white/60 font-medium">
+                  <div className="lg:col-span-6 flex flex-col gap-2.5">
+                    <p className="text-[12px] text-white/65 font-semibold">
                       Up next ({upNext.length})
                     </p>
                     {upNext.length === 0 ? (
-                      <p className="text-[13.5px] text-white/45">
+                      <div className="rounded-2xl bg-white/5 border border-white/10 p-6 text-[13.5px] text-white/55">
                         No upcoming patients queued.
-                      </p>
+                      </div>
                     ) : (
                       upNext.map((item, idx) => (
                         <div
                           key={item.id}
-                          className="rounded-xl bg-white/[0.04] border border-white/10 px-4 py-3 flex items-center justify-between"
+                          className="rounded-2xl bg-white/10 border border-white/10 px-4 py-3.5 flex items-center justify-between"
                         >
-                          <span className="font-medium text-[15px]">
+                          <span className="font-semibold text-[15px] text-white">
                             {item.patientName}
                           </span>
-                          <span className="text-[12px] text-white/65 tabular-nums">
-                            #{idx + 1} · {item.tokenLabel ?? ""}
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[12px] text-white tabular-nums">
+                            #{idx + 1} · {item.tokenLabel ?? "Token"}
                           </span>
                         </div>
                       ))
@@ -1287,71 +1344,82 @@ export function DoctorDashboardClient({
       </div>
 
       {/* Cmd+K Patient Spotlight Modal */}
-      {searchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 print:hidden">
-          <div
-            className="fixed inset-0 cliniq-scrim"
-            onClick={() => setSearchOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-[520px] rounded-2xl bg-surface border border-rule cliniq-modal-shadow overflow-hidden">
-            <div className="px-4 h-12 border-b border-rule flex items-center gap-2.5">
-              <Search className="h-4 w-4 text-muted shrink-0" />
-              <input
-                autoFocus
-                value={spotlightQuery}
-                onChange={(e) => setSpotlightQuery(e.target.value)}
-                placeholder="Search encrypted patient records (name, ID, phone, allergy)…"
-                className="flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setSearchOpen(false)}
-                className="text-[11px] px-2 py-0.5 rounded bg-recessed text-muted"
-              >
-                Esc
-              </button>
-            </div>
-            <div className="max-h-[320px] overflow-y-auto divide-y divide-rule">
-              {spotlightResults.length === 0 ? (
-                <p className="p-6 text-center text-[13px] text-muted">
-                  {spotlightQuery
-                    ? `No patient matching “${spotlightQuery}”`
-                    : "Start typing a patient name or phone digits…"}
-                </p>
-              ) : (
-                spotlightResults.map((pt) => (
-                  <button
-                    key={pt.id}
-                    type="button"
-                    onClick={() => {
-                      setSearchOpen(false);
-                      setSpotlightQuery("");
-                      void openPatientEhr(pt.id, null);
-                    }}
-                    className="w-full text-left px-4 py-3 hover:bg-recessed/60 flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <div>
-                      <p className="text-[13.5px] font-medium text-ink">
-                        {pt.fullName}
-                      </p>
-                      <p className="text-[11.5px] text-muted tabular-nums">
-                        {[pt.patientCode, pt.phoneMasked, pt.bloodGroup]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    <span className="text-[12px] font-medium text-brand">
-                      Open EHR
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
+      <AnimatePresence>
+        {searchOpen && (
+          <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 print:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 cliniq-scrim"
+              onClick={() => setSearchOpen(false)}
+            />
+            <motion.div
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 400, damping: 32 }}
+              className="relative z-10 w-full max-w-lg cliniq-bento-card overflow-hidden"
+            >
+              <div className="px-4 h-13 border-b border-rule flex items-center gap-2.5">
+                <Search className="h-4 w-4 text-muted shrink-0" />
+                <input
+                  autoFocus
+                  value={spotlightQuery}
+                  onChange={(e) => setSpotlightQuery(e.target.value)}
+                  placeholder="Search encrypted patient records (name, ID, phone, allergy)…"
+                  className="flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  className="text-[11px] px-2.5 py-1 rounded-full bg-recessed text-muted"
+                >
+                  Esc
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-rule">
+                {spotlightResults.length === 0 ? (
+                  <p className="p-6 text-center text-[13px] text-muted">
+                    {spotlightQuery
+                      ? `No patient matching “${spotlightQuery}”`
+                      : "Start typing a patient name or phone digits…"}
+                  </p>
+                ) : (
+                  spotlightResults.map((pt) => (
+                    <button
+                      key={pt.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchOpen(false);
+                        setSpotlightQuery("");
+                        void openPatientEhr(pt.id, null);
+                      }}
+                      className="w-full text-left px-4 py-3.5 hover:bg-ice/60 flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div>
+                        <p className="text-[13.5px] font-semibold text-ink">
+                          {pt.fullName}
+                        </p>
+                        <p className="text-[11.5px] text-muted tabular-nums">
+                          {[pt.patientCode, pt.phoneMasked, pt.bloodGroup]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      <span className="text-[12px] font-semibold text-brand">
+                        Open EHR
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
-      {/* Bottom-Center Volumetric Voice Orb Dock */}
+      {/* Bottom-Center Acoustic Hardware Voice Dock */}
       <VoiceOrb
         currentSection={section}
         activePatientName={activeEhr?.patient.fullName ?? null}

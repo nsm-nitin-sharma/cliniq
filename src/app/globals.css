@@ -488,4 +488,183 @@ dialog.cliniq-modal[open]:where(:not([data-closing]))::backdrop {
   ::view-transition-new(*) {
     animation: none !important;
   }
+  .cliniq-pulse-ring {
+    animation: none !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cliniq Clinical OS Studio Surfaces (Light Ivory & Midnight Dark Parity)    */
+/* -------------------------------------------------------------------------- */
+
+.cliniq-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23g)'/></svg>");
+  background-size: 180px 180px;
+}
+
+.cliniq-mesh-cobalt {
+  position: relative;
+  background-color: #0b1120;
+  background-image:
+    radial-gradient(circle at 12% 105%, rgba(34, 91, 255, 0.52), transparent 55%),
+    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.24), transparent 48%),
+    radial-gradient(circle at 52% 0%, rgba(248, 244, 237, 0.09), transparent 52%);
+  color: #f8f4ed;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 56px -22px rgba(11, 17, 32, 0.52);
+}
+
+.cliniq-mesh-emerald {
+  position: relative;
+  background-color: #0c1714;
+  background-image:
+    radial-gradient(circle at 85% 15%, rgba(16, 185, 129, 0.34), transparent 52%),
+    radial-gradient(circle at 15% 95%, rgba(34, 91, 255, 0.22), transparent 55%);
+  color: #f8f4ed;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 20px 44px -22px rgba(12, 23, 20, 0.45);
+}
+
+.cliniq-mesh-ivory {
+  position: relative;
+  background-color: var(--cliniq-ivory);
+  background-image:
+    radial-gradient(circle at 88% 8%, rgba(34, 91, 255, 0.08), transparent 42%),
+    radial-gradient(circle at 12% 88%, rgba(235, 241, 254, 0.72), transparent 46%);
+}
+
+:root.dark .cliniq-mesh-ivory {
+  background-image:
+    radial-gradient(circle at 86% 6%, rgba(34, 91, 255, 0.16), transparent 44%),
+    radial-gradient(circle at 14% 92%, rgba(56, 189, 248, 0.07), transparent 46%);
+}
+
+.cliniq-bento-card {
+  background-color: var(--cliniq-surface);
+  border: 1px solid var(--cliniq-rule);
+  border-radius: 28px;
+  box-shadow:
+    0 1px 2px rgba(15, 17, 21, 0.04),
+    0 18px 42px -26px var(--shadow-card);
+}
+
+:root.dark .cliniq-bento-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 22px 48px -24px rgba(0, 0, 0, 0.56);
+}
+
+.cliniq-bento-ice {
+  position: relative;
+  background-color: var(--cliniq-ice);
+  background-image: radial-gradient(
+    circle at 90% 10%,
+    rgba(34, 91, 255, 0.12),
+    transparent 56%
+  );
+  border: 1px solid rgba(34, 91, 255, 0.14);
+  border-radius: 28px;
+  box-shadow: 0 16px 36px -24px rgba(34, 91, 255, 0.18);
+}
+
+:root.dark .cliniq-bento-ice {
+  background-color: #141c2f;
+  background-image: radial-gradient(
+    circle at 90% 10%,
+    rgba(79, 134, 255, 0.2),
+    transparent 56%
+  );
+  border-color: rgba(79, 134, 255, 0.22);
+}
+
+.cliniq-glass-rail {
+  background-color: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--cliniq-rule);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 16px 40px -24px var(--shadow-card);
+}
+
+:root.dark .cliniq-glass-rail {
+  background-color: rgba(22, 24, 30, 0.78);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 44px -22px rgba(0, 0, 0, 0.65);
+}
+
+.cliniq-orb-stage {
+  background-color: #0b0e14;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 60px -14px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.cliniq-keycap {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.cliniq-rx-paper {
+  position: relative;
+  background-color: var(--cliniq-surface);
+  background-image:
+    radial-gradient(circle at 100% 0%, rgba(34, 91, 255, 0.06), transparent 44%),
+    linear-gradient(180deg, rgba(248, 244, 237, 0.45) 0%, transparent 18%);
+  border: 1px solid var(--cliniq-rule);
+  border-radius: 28px;
+  box-shadow:
+    0 2px 4px rgba(15, 17, 21, 0.03),
+    0 24px 52px -28px var(--shadow-card);
+}
+
+:root.dark .cliniq-rx-paper {
+  background-image:
+    radial-gradient(circle at 100% 0%, rgba(79, 134, 255, 0.12), transparent 44%),
+    none;
+}
+
+.cliniq-stack-paper-back {
+  background-color: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.cliniq-stack-paper-mid {
+  background-color: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.cliniq-stack-paper-front {
+  background-color: #f8f4ed;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  color: #0f1115;
+}
+
+@keyframes cliniqPulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.cliniq-pulse-ring {
+  animation: cliniqPulseRing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }

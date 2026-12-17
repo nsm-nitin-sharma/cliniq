@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Calendar,
   Check,
+  Clock,
+  ExternalLink,
   History,
   Mail,
   Monitor,
@@ -14,9 +17,18 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Sparkles,
   Trash2,
   UserPlus,
+  Wallet,
+  X,
 } from "lucide-react";
+import {
+  BpOpticalRuler,
+  ClinicalFlowWave,
+  DotNumber,
+  StackedChartFolders,
+} from "@/components/doctor/ClinicalVisuals";
 import type {
   PatientEhrBundle,
   PatientSummaryDTO,
@@ -194,6 +206,7 @@ export function ConsultationWorkspace({
   onNavigateWallet,
   onUpgradeRequest,
 }: ConsultationWorkspaceProps) {
+  const reducedMotion = useReducedMotion();
   const [queueBusy, setQueueBusy] = useState(false);
   const [savingChart, setSavingChart] = useState(false);
   const [savingRx, setSavingRx] = useState(false);
@@ -203,6 +216,7 @@ export function ConsultationWorkspace({
     "notes"
   );
   const [recentPatients, setRecentPatients] = useState<PatientSummaryDTO[]>([]);
+  const [todayDow] = useState(() => new Date().getDay());
 
   const [standbyMode, setStandbyMode] = useState<
     "overview" | "new_patient" | "walkin"
@@ -228,7 +242,6 @@ export function ConsultationWorkspace({
   const [editEmergency, setEditEmergency] = useState("");
   const [editAllergies, setEditAllergies] = useState("");
 
-  // Populate recent patients strip from Bloom directory for 1-tap launch
   useEffect(() => {
     if (activeEhr) return;
     const ctrl = new AbortController();
@@ -255,8 +268,8 @@ export function ConsultationWorkspace({
   const activeAppt = queue.find((q) => q.id === activeAppointmentId) ?? null;
   const waitingItems = queue.filter((q) => q.status !== "IN_CONSULTATION");
   const nextWaiting = waitingItems[0] ?? null;
+  const focusQueueItem = activeAppt ?? queue[0] ?? null;
 
-  const todayDow = new Date().getDay();
   const todaySched = weeklySchedules.find(
     (w) => w.dayOfWeek === todayDow && w.isActive
   );
@@ -351,1344 +364,1510 @@ export function ConsultationWorkspace({
   };
 
   const latestPrescriptions = activeEhr?.encounters[0]?.prescriptions ?? [];
+  const totalRxCount =
+    activeEhr?.encounters.reduce(
+      (acc, enc) => acc + enc.prescriptions.length,
+      0
+    ) ?? 0;
   const priorVital = activeEhr?.vitalsHistory[1] ?? activeEhr?.vitalsHistory[0];
+  const parsedSystolic = vitalsDraft.bpSystolic
+    ? Number(vitalsDraft.bpSystolic)
+    : null;
 
-  return (
-    <div className="flex-1 grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)] min-h-0">
-      {/* LEFT FLOW SPINE: Always visible live queue & consultation stepper */}
-      <aside
-        aria-label="Live queue stream"
-        className="border-b lg:border-b-0 lg:border-r border-rule bg-ivory/45 flex flex-col justify-between print:hidden"
-      >
-        <div>
-          {/* Primary Consultation Action Controller */}
-          <div className="p-5 border-b border-rule flex flex-col gap-2.5">
-            {!activeAppt ? (
-              <button
-                type="button"
-                disabled={queueBusy || queue.length === 0}
-                onClick={() => void runQueue("START", queue[0]?.id)}
-                className="w-full h-10 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-40 hover:opacity-92 transition-opacity"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span className="truncate">
-                  {queue.length > 0
-                    ? `Start · ${queue[0].patientName}`
-                    : "Queue clear"}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={queueBusy}
-                onClick={() => void runQueue("NEXT")}
-                className="w-full h-10 px-4 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity"
-              >
-                <span className="truncate">
-                  {nextWaiting
-                    ? `Next · ${nextWaiting.patientName}`
-                    : "Finish & next"}
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-              </button>
-            )}
-
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={queueBusy || completedQueue.length === 0}
-                onClick={() => void runQueue("PREVIOUS")}
-                className="h-8 px-2 rounded-full bg-surface border border-rule text-[12px] font-medium text-ink inline-flex items-center justify-center gap-1 disabled:opacity-40 hover:bg-recessed transition-colors"
-              >
-                <ArrowLeft className="h-3 w-3" />
-                <span>Prev</span>
-              </button>
-              <button
-                type="button"
-                disabled={queueBusy || !activeAppt}
-                onClick={() => void runQueue("COMPLETE")}
-                className="h-8 px-2 rounded-full bg-surface border border-rule text-[12px] font-medium text-ink inline-flex items-center justify-center gap-1 disabled:opacity-40 hover:bg-recessed transition-colors"
-              >
-                <Check className="h-3 w-3" />
-                <span>Done</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseChartToOverview();
-                  setStandbyMode("walkin");
-                }}
-                className="h-8 px-2 rounded-full bg-surface border border-rule text-[12px] font-medium text-ink inline-flex items-center justify-center gap-1 hover:bg-recessed transition-colors"
-              >
-                <UserPlus className="h-3 w-3" />
-                <span>Walk-in</span>
-              </button>
-            </div>
+  /* ------------------------------------------------------------------------ */
+  /* MODE A: BENTO CLINIC STUDIO (Standby & Queue Overview)                   */
+  /* ------------------------------------------------------------------------ */
+  if (!activeEhr && !loadingEhr) {
+    return (
+      <div className="p-4 sm:p-6 lg:px-8 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+        {/* Airy Editorial Welcome Row */}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[12px] font-semibold text-brand flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+              <span>Consult room · Ready</span>
+            </p>
+            <h1 className="cliniq-heading-face text-[30px] sm:text-[36px] text-ink mt-1 leading-tight">
+              Morning consult, {doctorName.split(" ")[0]}
+            </h1>
           </div>
 
-          {/* Queue Header & Live Rows */}
-          <div className="px-5 py-3 border-b border-rule flex items-center justify-between text-[12px] text-muted tabular-nums">
-            <span>Waiting ({waitingItems.length})</span>
-            <span>Done ({completedQueue.length})</span>
-          </div>
-
-          {queue.length === 0 ? (
-            <div className="px-5 py-8 text-[13px] text-muted">
-              No appointments waiting. Add a walk-in or open an existing chart
-              on the right.
-            </div>
-          ) : (
-            <div className="divide-y divide-rule">
-              {queue.map((item) => {
-                const isCurrent = item.id === activeAppointmentId;
-                const timeStr = new Date(item.startsAt).toLocaleTimeString(
-                  "en-IN",
-                  { hour: "2-digit", minute: "2-digit" }
-                );
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => void runQueue("START", item.id)}
-                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
-                      isCurrent
-                        ? "bg-surface border-l-2 border-l-brand"
-                        : "hover:bg-surface/65"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`h-8 w-8 rounded-full text-[11.5px] font-semibold flex items-center justify-center shrink-0 ${
-                          isCurrent
-                            ? "bg-brand text-white"
-                            : "bg-surface border border-rule text-ink"
-                        }`}
-                      >
-                        {getInitials(item.patientName)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[13.5px] font-medium text-ink truncate">
-                          {item.patientName}
-                        </p>
-                        <p className="text-[11.5px] text-muted truncate tabular-nums">
-                          {item.tokenLabel ?? `#${item.queueOrder}`} ·{" "}
-                          {item.serviceName ?? "Consult"}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-[12px] font-medium text-ink">
-                        {timeStr}
-                      </p>
-                      {item.durationMinutes && (
-                        <p className="text-[11px] text-muted">
-                          {item.durationMinutes}m
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Practice Pulse Band anchored inside Rail */}
-        <div className="p-5 border-t border-rule flex flex-col gap-2.5 text-[12px]">
-          <div className="flex items-center justify-between">
-            <span className="text-muted">Sitting today</span>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onNavigateSchedule}
-              className="font-medium text-ink hover:text-brand tabular-nums transition-colors"
+              onClick={() =>
+                setStandbyMode((m) => (m === "walkin" ? "overview" : "walkin"))
+              }
+              className={`h-9 px-4 rounded-full text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                standbyMode === "walkin"
+                  ? "bg-ink text-surface"
+                  : "bg-surface border border-rule text-ink hover:bg-ice"
+              }`}
             >
-              {todaySched
-                ? `${minsToClock(todaySched.startMinute)} – ${minsToClock(todaySched.endMinute)}`
-                : "Configure hours"}
+              <Plus className="h-3.5 w-3.5" />
+              <span>Walk-in token</span>
             </button>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted">Desk wallet</span>
+
             <button
               type="button"
-              onClick={onNavigateWallet}
-              className="font-medium text-ink hover:text-brand tabular-nums transition-colors"
+              onClick={() =>
+                setStandbyMode((m) =>
+                  m === "new_patient" ? "overview" : "new_patient"
+                )
+              }
+              className={`h-9 px-4 rounded-full text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                standbyMode === "new_patient"
+                  ? "bg-ink text-surface"
+                  : "bg-surface border border-rule text-ink hover:bg-ice"
+              }`}
             >
-              {formatInr(wallet.balancePaise)} ({wallet.remainingWalkInCredits}{" "}
-              slots)
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>New patient chart</span>
             </button>
-          </div>
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-1">
-              {DAY_SHORT.map((d, idx) => {
-                const open = weeklySchedules.some(
-                  (w) => w.dayOfWeek === idx && w.isActive
-                );
-                return (
-                  <span
-                    key={`${d}-${idx}`}
-                    className={`h-5 w-5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center ${
-                      open ? "bg-ice text-brand" : "text-muted/55"
-                    }`}
-                  >
-                    {d}
-                  </span>
-                );
-              })}
-            </div>
+
             <a
               href={`/tv/${clinicSlug}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
+              className="h-9 px-4 rounded-full bg-surface border border-rule text-[12.5px] font-medium text-ink inline-flex items-center gap-1.5 hover:bg-ice transition-colors"
             >
-              <Monitor className="h-3.5 w-3.5" />
-              <span>TV {tvEntitled ? "live" : "view"}</span>
+              <Monitor className="h-3.5 w-3.5 text-brand" />
+              <span>TV display</span>
+              <ExternalLink className="h-3 w-3 text-muted" />
             </a>
           </div>
         </div>
-      </aside>
 
-      {/* RIGHT MAIN STAGE: Full-bleed integrated editorial canvas */}
-      <div className="min-w-0 bg-surface flex flex-col">
-        {loadingEhr ? (
-          <div className="flex-1 flex items-center justify-center p-12 text-[14px] text-muted">
-            Decrypting clinical chart…
-          </div>
-        ) : !activeEhr ? (
-          /* STANDBY OVERVIEW STUDIO — Full editorial surface with zero disconnected boxes */
-          <div className="flex-1 flex flex-col">
-            {/* Editorial Overview Band */}
-            <div className="px-6 sm:px-8 py-7 border-b border-rule flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-[12.5px] text-muted">
-                  Consultation desk · {clinicName}
-                </p>
-                <h1 className="text-[28px] font-semibold tracking-tight text-ink mt-1">
-                  {queue.length > 0
-                    ? `${queue[0].patientName} is ready`
-                    : "Consultation studio"}
-                </h1>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {queue.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={queueBusy}
-                    onClick={() => void runQueue("START", queue[0]?.id)}
-                    className="h-9 px-5 rounded-full bg-brand text-white text-[13px] font-medium inline-flex items-center gap-1.5"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    <span>Start first consultation</span>
-                  </button>
-                )}
+        {/* Inline Animated Composer Drawer for Walk-in / New Patient */}
+        <AnimatePresence mode="wait">
+          {standbyMode === "new_patient" && (
+            <motion.form
+              key="new-patient-card"
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ type: "spring", stiffness: 360, damping: 30 }}
+              onSubmit={submitNewIntake}
+              className="cliniq-bento-card p-6 sm:p-7 flex flex-col gap-5"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="cliniq-heading-face text-[20px] text-ink">
+                    Register encrypted patient chart
+                  </h2>
+                  <p className="text-[12.5px] text-muted mt-0.5">
+                    Creates a zero-knowledge encrypted chart and opens intake notes immediately.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setStandbyMode((m) =>
-                      m === "new_patient" ? "overview" : "new_patient"
-                    )
-                  }
-                  className="h-9 px-4 rounded-full bg-ink text-surface text-[13px] font-medium inline-flex items-center gap-1.5"
+                  onClick={() => setStandbyMode("overview")}
+                  aria-label="Close new patient form"
+                  className="h-8 w-8 rounded-full bg-recessed hover:bg-ice inline-flex items-center justify-center text-ink transition-colors"
                 >
-                  <Plus className="h-4 w-4" />
-                  <span>New patient chart</span>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <input
+                  required
+                  value={intakeName}
+                  onChange={(e) => setIntakeName(e.target.value)}
+                  placeholder="Patient full name *"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  required
+                  value={intakePhone}
+                  onChange={(e) => setIntakePhone(e.target.value)}
+                  placeholder="Phone number *"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  value={intakeAddress}
+                  onChange={(e) => setIntakeAddress(e.target.value)}
+                  placeholder="Residential address"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  value={intakeBlood}
+                  onChange={(e) => setIntakeBlood(e.target.value)}
+                  placeholder="Blood group (e.g. O+)"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  value={intakeSex}
+                  onChange={(e) => setIntakeSex(e.target.value)}
+                  placeholder="Sex (e.g. Female / Male)"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  value={intakeAllergies}
+                  onChange={(e) => setIntakeAllergies(e.target.value)}
+                  placeholder="Allergies (comma separated)"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="submit"
+                  className="h-10 px-6 rounded-full bg-brand text-white text-[13px] font-medium hover:opacity-90 transition-opacity"
+                >
+                  Create & open chart
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setStandbyMode((m) =>
-                      m === "walkin" ? "overview" : "walkin"
-                    )
-                  }
-                  className="h-9 px-4 rounded-full bg-recessed hover:bg-secondary-pill text-[13px] font-medium text-ink transition-colors"
+                  onClick={() => setStandbyMode("overview")}
+                  className="h-10 px-5 rounded-full bg-recessed text-ink text-[13px] font-medium hover:bg-ice transition-colors"
                 >
-                  Desk walk-in
+                  Cancel
                 </button>
               </div>
-            </div>
+            </motion.form>
+          )}
 
-            {/* Clean 3-Metric Hairline Telemetry Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-rule border-b border-rule tabular-nums">
-              <div className="px-6 sm:px-8 py-5">
-                <p className="text-[12px] text-muted">Active waiting queue</p>
-                <p className="text-[28px] font-semibold tracking-tight text-ink mt-1">
-                  {queue.length}
-                </p>
-                <p className="text-[12px] text-muted mt-1">
-                  {completedQueue.length} consultation
-                  {completedQueue.length === 1 ? "" : "s"} completed today
-                </p>
-              </div>
-              <div className="px-6 sm:px-8 py-5">
-                <p className="text-[12px] text-muted">Service durations</p>
-                <p className="text-[28px] font-semibold tracking-tight text-ink mt-1">
-                  {activeServices.length}
-                </p>
-                <p className="text-[12px] text-muted mt-1">
-                  {activeServices[0]
-                    ? `${activeServices[0].name} (${activeServices[0].durationMinutes}m)`
-                    : "Set durations in Schedule"}
-                </p>
-              </div>
-              <div className="px-6 sm:px-8 py-5">
-                <p className="text-[12px] text-muted">Prepaid walk-in wallet</p>
-                <p className="text-[28px] font-semibold tracking-tight text-ink mt-1">
-                  {formatInr(wallet.balancePaise)}
-                </p>
-                <p className="text-[12px] text-muted mt-1">
-                  {wallet.remainingWalkInCredits} instant booking credits left
-                </p>
-              </div>
-            </div>
-
-            {/* Inline Intake / Walk-In Panel or Recent Charts + Services Split */}
-            {standbyMode === "new_patient" ? (
-              <form
-                onSubmit={submitNewIntake}
-                className="p-6 sm:p-8 flex flex-col gap-5 max-w-3xl"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-[17px] font-semibold text-ink">
-                      Register encrypted patient chart
-                    </h2>
-                    <p className="text-[13px] text-muted">
-                      Opens directly in your consultation editor with full
-                      prescription & allergy protection.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStandbyMode("overview")}
-                    className="text-[13px] text-muted hover:text-ink"
-                  >
-                    Cancel
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[12px] text-muted mb-1">
-                      Full name *
-                    </label>
-                    <input
-                      required
-                      value={intakeName}
-                      onChange={(e) => setIntakeName(e.target.value)}
-                      placeholder="Rahul Verma"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] text-muted mb-1">
-                      Mobile number
-                    </label>
-                    <input
-                      value={intakePhone}
-                      onChange={(e) => setIntakePhone(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[12px] text-muted mb-1">
-                        Sex
-                      </label>
-                      <select
-                        value={intakeSex}
-                        onChange={(e) => setIntakeSex(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                      >
-                        <option value="">Select</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[12px] text-muted mb-1">
-                        Blood group
-                      </label>
-                      <input
-                        value={intakeBlood}
-                        onChange={(e) => setIntakeBlood(e.target.value)}
-                        placeholder="O+"
-                        className="w-full h-10 px-3 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[12px] text-muted mb-1">
-                      Known allergies (comma-separated)
-                    </label>
-                    <input
-                      value={intakeAllergies}
-                      onChange={(e) => setIntakeAllergies(e.target.value)}
-                      placeholder="Penicillin, Sulfa"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[12px] text-muted mb-1">
-                      Address
-                    </label>
-                    <input
-                      value={intakeAddress}
-                      onChange={(e) => setIntakeAddress(e.target.value)}
-                      placeholder="Street, city"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                </div>
+          {standbyMode === "walkin" && (
+            <motion.form
+              key="walkin-card"
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ type: "spring", stiffness: 360, damping: 30 }}
+              onSubmit={submitWalkIn}
+              className="cliniq-bento-card p-6 sm:p-7 flex flex-col gap-5"
+            >
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <button
-                    type="submit"
-                    className="h-10 px-6 rounded-full bg-brand text-white text-[13.5px] font-medium"
-                  >
-                    Create & open chart
-                  </button>
-                </div>
-              </form>
-            ) : standbyMode === "walkin" ? (
-              <form
-                onSubmit={submitWalkIn}
-                className="p-6 sm:p-8 flex flex-col gap-5 max-w-2xl"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-[17px] font-semibold text-ink">
-                      Add walk-in appointment from prepaid wallet
-                    </h2>
-                    <p className="text-[13px] text-muted">
-                      Acquires exclusive database slot lock and broadcasts
-                      immediately to Waiting Room TV.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStandbyMode("overview")}
-                    className="text-[13px] text-muted hover:text-ink"
-                  >
-                    Cancel
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[12px] text-muted mb-1">
-                      Patient name *
-                    </label>
-                    <input
-                      required
-                      value={walkInName}
-                      onChange={(e) => setWalkInName(e.target.value)}
-                      placeholder="Ananya Sharma"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] text-muted mb-1">
-                      Mobile *
-                    </label>
-                    <input
-                      required
-                      value={walkInPhone}
-                      onChange={(e) => setWalkInPhone(e.target.value)}
-                      placeholder="+91 9876543210"
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[12px] text-muted mb-1">
-                      Service & slot length
-                    </label>
-                    <select
-                      value={walkInServiceId}
-                      onChange={(e) => setWalkInServiceId(e.target.value)}
-                      className="w-full h-10 px-3.5 rounded-xl bg-recessed border border-rule text-[13.5px] text-ink"
-                    >
-                      {services.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.durationMinutes} min ·{" "}
-                          {formatInr(s.pricePaise)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                {walkInError && (
-                  <p className="text-[12.5px] text-alert">{walkInError}</p>
-                )}
-                <div>
-                  <button
-                    type="submit"
-                    className="h-10 px-6 rounded-full bg-ink text-surface text-[13.5px] font-medium"
-                  >
-                    Queue walk-in
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 divide-y xl:divide-y-0 xl:divide-x divide-rule">
-                {/* Recent Patients 1-Tap Open */}
-                <section className="flex flex-col">
-                  <div className="px-6 sm:px-8 py-4 border-b border-rule flex items-center justify-between">
-                    <h2 className="text-[14px] font-semibold text-ink">
-                      Recent patient records
-                    </h2>
-                    <span className="text-[12px] text-muted tabular-nums">
-                      1-click open
+                  <h2 className="cliniq-heading-face text-[20px] text-ink">
+                    Instant walk-in queue token
+                  </h2>
+                  <p className="text-[12.5px] text-muted mt-0.5 tabular-nums">
+                    Locks the next open slot atomically · Prepaid clinic wallet{" "}
+                    <span className="font-semibold text-ink">
+                      {formatInr(wallet.balancePaise)}
                     </span>
-                  </div>
-                  {recentPatients.length === 0 ? (
-                    <div className="px-6 sm:px-8 py-10 text-[13px] text-muted">
-                      No recorded patients yet. Use{" "}
-                      <strong>New patient chart</strong> above to start building
-                      your encrypted directory.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-rule">
-                      {recentPatients.map((pt) => (
-                        <button
-                          key={pt.id}
-                          type="button"
-                          onClick={() => void onOpenPatientEhr(pt.id)}
-                          className="w-full text-left px-6 sm:px-8 py-3.5 hover:bg-ivory/45 flex items-center justify-between gap-3 transition-colors"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="h-8 w-8 rounded-full bg-recessed text-ink text-[11.5px] font-semibold inline-flex items-center justify-center shrink-0">
-                              {getInitials(pt.fullName)}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[14px] font-medium text-ink truncate">
-                                {pt.fullName}
-                              </p>
-                              <p className="text-[12px] text-muted truncate tabular-nums">
-                                {[
-                                  pt.patientCode,
-                                  pt.ageYears ? `${pt.ageYears}y` : null,
-                                  pt.bloodGroup,
-                                  pt.phoneMasked,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </p>
-                            </div>
-                          </div>
-                          <span className="text-[12px] font-medium text-brand shrink-0">
-                            Open chart
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </section>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStandbyMode("overview")}
+                  aria-label="Close walk-in form"
+                  className="h-8 w-8 rounded-full bg-recessed hover:bg-ice inline-flex items-center justify-center text-ink transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-                {/* Active Service Offerings */}
-                <section className="flex flex-col">
-                  <div className="px-6 sm:px-8 py-4 border-b border-rule flex items-center justify-between">
-                    <h2 className="text-[14px] font-semibold text-ink">
-                      Configured services & slot times
-                    </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <input
+                  required
+                  value={walkInName}
+                  onChange={(e) => setWalkInName(e.target.value)}
+                  placeholder="Patient full name *"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <input
+                  required
+                  value={walkInPhone}
+                  onChange={(e) => setWalkInPhone(e.target.value)}
+                  placeholder="Phone number *"
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-brand"
+                />
+                <select
+                  value={walkInServiceId}
+                  onChange={(e) => setWalkInServiceId(e.target.value)}
+                  className="h-11 px-4 rounded-2xl bg-recessed/75 border border-rule text-[13.5px] text-ink focus:outline-none focus:border-brand"
+                >
+                  {activeServices.map((svc) => (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.name} ({svc.durationMinutes} min)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {walkInError && (
+                <p className="text-[12.5px] text-alert font-medium">
+                  {walkInError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="submit"
+                  className="h-10 px-6 rounded-full bg-brand text-white text-[13px] font-medium hover:opacity-90 transition-opacity"
+                >
+                  Hold slot & broadcast to TV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStandbyMode("overview")}
+                  className="h-10 px-5 rounded-full bg-recessed text-ink text-[13px] font-medium hover:bg-ice transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        {/* 12-COLUMN BENTO STUDIO COMPOSITION */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* HERO CONSULT STAGE CARD (Obsidian Painted Mesh + Grain + DotMatrix) */}
+          <section className="lg:col-span-7 cliniq-mesh-cobalt rounded-3xl p-6 sm:p-8 overflow-hidden flex flex-col justify-between gap-7">
+            <div aria-hidden="true" className="cliniq-grain" />
+
+            <div className="relative z-10 flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-2">
+                <span className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 text-[11.5px] font-medium text-white/85">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      queue.length > 0 ? "bg-ok" : "bg-white/40"
+                    }`}
+                  />
+                  <span>
+                    {queue.length > 0
+                      ? "Next in waiting room"
+                      : "Waiting room clear"}
+                  </span>
+                </span>
+                <p className="text-[12px] text-white/60">
+                  {completedQueue.length} completed today
+                </p>
+              </div>
+
+              <div className="flex flex-col items-end gap-1.5">
+                <DotNumber
+                  value={String(queue.length).padStart(2, "0")}
+                  size="lg"
+                  tone="ivory"
+                />
+                <span className="text-[11px] font-medium text-white/55">
+                  Patients queued
+                </span>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex flex-col gap-2">
+              {focusQueueItem ? (
+                <>
+                  <div className="flex items-center gap-2.5 text-[12.5px] text-white/75 tabular-nums">
+                    <span className="px-2.5 py-0.5 rounded-full bg-brand text-white font-semibold">
+                      {focusQueueItem.tokenLabel ?? "Up next"}
+                    </span>
+                    <span>{focusQueueItem.serviceName}</span>
+                    <span>·</span>
+                    <span>{focusQueueItem.durationMinutes ?? 15} min</span>
+                    {focusQueueItem.bookingSource === "WALK_IN" && (
+                      <span className="px-2 py-0.5 rounded-full bg-white/10 text-white/80">
+                        Walk-in
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="cliniq-heading-face text-[28px] sm:text-[34px] text-white leading-tight mt-1">
+                    {focusQueueItem.patientName}
+                  </h2>
+                </>
+              ) : (
+                <>
+                  <h2 className="cliniq-heading-face text-[28px] sm:text-[32px] text-white leading-tight">
+                    Ready when your first patient arrives
+                  </h2>
+                  <p className="text-[13.5px] text-white/65 max-w-md leading-relaxed">
+                    Patients booking online or front-desk walk-ins stream straight
+                    here and sync with the waiting room screen.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="relative z-10 flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={queueBusy || !focusQueueItem}
+                onClick={() =>
+                  void runQueue("START", focusQueueItem?.id)
+                }
+                className="h-11 px-6 rounded-full bg-brand text-white text-[13.5px] font-semibold inline-flex items-center gap-2 hover:opacity-90 active:scale-95 disabled:opacity-40 transition-transform motion-reduce:transition-none"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>
+                  {focusQueueItem
+                    ? `Start · ${focusQueueItem.patientName.split(" ")[0]}`
+                    : "Waiting for patient"}
+                </span>
+              </button>
+
+              {completedQueue.length > 0 && (
+                <button
+                  type="button"
+                  disabled={queueBusy}
+                  onClick={() => void runQueue("PREVIOUS")}
+                  className="h-11 px-5 rounded-full bg-white/10 hover:bg-white/15 text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Reopen previous</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* SITTING HOURS & SERVICE DURATIONS (Signature Ice-Blue Bento Card) */}
+          <section className="lg:col-span-5 cliniq-bento-ice rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11.5px] font-semibold text-brand flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>Today&apos;s sitting schedule</span>
+                </p>
+                <h2 className="cliniq-heading-face text-[26px] text-ink mt-1.5 tabular-nums">
+                  {todaySched
+                    ? `${minsToClock(todaySched.startMinute)} — ${minsToClock(todaySched.endMinute)}`
+                    : "No sitting set today"}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={onNavigateSchedule}
+                className="h-8 px-3.5 rounded-full bg-surface text-ink text-[12px] font-medium border border-rule hover:bg-recessed transition-colors shrink-0"
+              >
+                Edit slots
+              </button>
+            </div>
+
+            {/* Tactile 7-Day Schedule Circles */}
+            <div className="flex items-center justify-between gap-1.5 bg-surface/70 rounded-2xl p-2 border border-rule">
+              {DAY_SHORT.map((letter, idx) => {
+                const openDay = weeklySchedules.some(
+                  (w) => w.dayOfWeek === idx && w.isActive
+                );
+                const isToday = idx === todayDow;
+                return (
+                  <div
+                    key={idx}
+                    className={`h-9 flex-1 rounded-xl flex items-center justify-center text-[12px] font-semibold transition-colors ${
+                      isToday
+                        ? "bg-ink text-surface"
+                        : openDay
+                          ? "bg-brand/10 text-brand"
+                          : "text-muted/60"
+                    }`}
+                  >
+                    {letter}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Services & Consultation Durations */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px] text-muted">
+                <span className="font-medium">Offered durations</span>
+                <span className="tabular-nums">
+                  {activeServices.length} active
+                </span>
+              </div>
+              {activeServices.length === 0 ? (
+                <p className="text-[12.5px] text-muted">
+                  Add consultation services in Schedule &amp; slots.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {activeServices.slice(0, 4).map((svc) => (
                     <button
+                      key={svc.id}
                       type="button"
                       onClick={onNavigateSchedule}
-                      className="text-[12px] font-medium text-brand hover:underline"
+                      className="px-3 py-1.5 rounded-full bg-surface border border-rule text-[12px] text-ink inline-flex items-center gap-1.5 hover:border-brand/40 transition-colors tabular-nums"
                     >
-                      Manage
+                      <span className="font-medium">{svc.name}</span>
+                      <span className="text-brand font-semibold">
+                        {svc.durationMinutes}m
+                      </span>
                     </button>
-                  </div>
-                  <div className="divide-y divide-rule">
-                    {activeServices.length === 0 ? (
-                      <div className="px-6 sm:px-8 py-10 text-[13px] text-muted">
-                        No services active. Set visit durations inside Schedule.
-                      </div>
-                    ) : (
-                      activeServices.map((svc) => (
-                        <div
-                          key={svc.id}
-                          className="px-6 sm:px-8 py-3.5 flex items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-[14px] font-medium text-ink truncate">
-                              {svc.name}
-                            </p>
-                            {svc.description && (
-                              <p className="text-[12px] text-muted truncate">
-                                {svc.description}
-                              </p>
-                            )}
-                          </div>
-                          <span className="text-[12.5px] font-medium text-ink tabular-nums shrink-0">
-                            {svc.durationMinutes} min ·{" "}
-                            {formatInr(svc.pricePaise)}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </section>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* ACTIVE CONSULTATION STUDIO */
-          <article className="flex-1 flex flex-col">
-            {/* Patient Masthead */}
-            <header className="px-6 sm:px-8 pt-6 pb-5 border-b border-rule flex flex-col gap-3 print:hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={onCloseChartToOverview}
-                    title="Return to clinic overview"
-                    className="h-8 w-8 rounded-full bg-recessed hover:bg-secondary-pill text-ink inline-flex items-center justify-center shrink-0 transition-colors"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h1 className="text-[26px] font-semibold tracking-tight text-ink leading-tight">
-                        {activeEhr.patient.fullName}
-                      </h1>
-                      {activeAppt?.tokenLabel && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-ice text-brand text-[12px] font-semibold tabular-nums">
-                          {activeAppt.tokenLabel} · Active
-                        </span>
-                      )}
-                      {activeEhr.patient.patientCode && (
-                        <span className="text-[12px] text-muted tabular-nums">
-                          {activeEhr.patient.patientCode}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[13px] text-muted mt-0.5 tabular-nums truncate">
-                      {[
-                        activeEhr.patient.ageYears !== null
-                          ? `${activeEhr.patient.ageYears} yrs`
-                          : null,
-                        activeEhr.patient.sex,
-                        activeEhr.patient.bloodGroup
-                          ? `Blood ${activeEhr.patient.bloodGroup}`
-                          : null,
-                        activeEhr.patient.phone,
-                        activeEhr.patient.address,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Edit profile to add phone or address"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Editorial Underline Tabs */}
-                <div className="flex items-center gap-5 border-b border-transparent">
-                  <button
-                    type="button"
-                    onClick={() => setChartTab("notes")}
-                    className={`pb-1.5 text-[13px] font-medium border-b-2 transition-colors ${
-                      chartTab === "notes"
-                        ? "border-brand text-ink"
-                        : "border-transparent text-muted hover:text-ink"
-                    }`}
-                  >
-                    Consult notes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChartTab("history")}
-                    className={`pb-1.5 text-[13px] font-medium border-b-2 inline-flex items-center gap-1.5 transition-colors ${
-                      chartTab === "history"
-                        ? "border-brand text-ink"
-                        : "border-transparent text-muted hover:text-ink"
-                    }`}
-                  >
-                    <History className="h-3.5 w-3.5" />
-                    <span>History ({activeEhr.encounters.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openInfoTab}
-                    className={`pb-1.5 text-[13px] font-medium border-b-2 transition-colors ${
-                      chartTab === "info"
-                        ? "border-brand text-ink"
-                        : "border-transparent text-muted hover:text-ink"
-                    }`}
-                  >
-                    Profile
-                  </button>
-                </div>
-              </div>
-
-              {activeEhr.patient.allergies.length > 0 && (
-                <div className="flex items-center gap-2 border-l-2 border-alert bg-alert/8 px-3 py-1.5 text-[12.5px] text-alert">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span className="font-medium">
-                    Recorded allergies: {activeEhr.patient.allergies.join(", ")}
-                  </span>
+                  ))}
                 </div>
               )}
-            </header>
+            </div>
+          </section>
 
-            {/* Continuous Baseline Vitals Telemetry Ribbon */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-rule border-b border-rule bg-ivory/25 tabular-nums print:hidden">
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">
-                  Blood pressure
-                </span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="Systolic BP"
-                    value={vitalsDraft.bpSystolic}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        bpSystolic: e.target.value,
-                      }))
-                    }
-                    placeholder="120"
-                    className="w-10 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-muted text-[15px]">/</span>
-                  <input
-                    aria-label="Diastolic BP"
-                    value={vitalsDraft.bpDiastolic}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        bpDiastolic: e.target.value,
-                      }))
-                    }
-                    placeholder="80"
-                    className="w-10 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">mmHg</span>
+          {/* LIVE WAITING STREAM DECK (Interactive Flow Cards) */}
+          <section className="lg:col-span-7 cliniq-bento-card p-6 sm:p-7 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="cliniq-heading-face text-[20px] text-ink">
+                  Live waiting room queue
+                </h2>
+                <p className="text-[12.5px] text-muted mt-0.5">
+                  Click any patient card to launch their encrypted chart immediately.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-recessed text-[12px] font-semibold text-ink tabular-nums">
+                {queue.length} active
+              </span>
+            </div>
+
+            {queue.length === 0 ? (
+              <div className="rounded-2xl bg-recessed/70 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-[14px] font-medium text-ink">
+                    No active patients waiting right now
+                  </p>
+                  <p className="text-[12.5px] text-muted mt-0.5">
+                    Add a walk-in token or open a chronic patient chart from the directory.
+                  </p>
                 </div>
-                {priorVital?.bpSystolic && (
-                  <span className="text-[10.5px] text-muted">
-                    prev {priorVital.bpSystolic}/{priorVital.bpDiastolic}
+                <button
+                  type="button"
+                  onClick={() => setStandbyMode("walkin")}
+                  className="h-9 px-4 rounded-full bg-ink text-surface text-[12.5px] font-medium shrink-0 hover:opacity-90 transition-opacity"
+                >
+                  + Add walk-in
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {queue.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="group rounded-2xl bg-recessed/65 hover:bg-ice/75 border border-rule p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span
+                        className={`h-10 w-10 rounded-2xl flex items-center justify-center text-[13px] font-semibold tabular-nums shrink-0 ${
+                          idx === 0
+                            ? "bg-brand text-white"
+                            : "bg-surface text-ink border border-rule"
+                        }`}
+                      >
+                        {item.tokenLabel ?? `#${idx + 1}`}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-[14.5px] font-semibold text-ink truncate">
+                            {item.patientName}
+                          </p>
+                          {item.bookingSource === "WALK_IN" && (
+                            <span className="px-2 py-0.5 rounded-full bg-surface text-[10.5px] font-medium text-muted border border-rule">
+                              Walk-in
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12px] text-muted tabular-nums truncate mt-0.5">
+                          {item.serviceName} · {item.durationMinutes} min ·{" "}
+                          {new Date(item.startsAt).toLocaleTimeString("en-IN", {
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={queueBusy}
+                      onClick={() => void runQueue("START", item.id)}
+                      className="h-9 px-4 rounded-full bg-surface group-hover:bg-brand group-hover:text-white text-ink border border-rule group-hover:border-brand text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      <span>Consult</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {completedQueue.length > 0 && (
+              <div className="pt-2 border-t border-rule flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+                <span className="font-medium">
+                  Seen earlier ({completedQueue.length})
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {completedQueue.slice(0, 4).map((doneItem) => (
+                    <button
+                      key={doneItem.id}
+                      type="button"
+                      onClick={() =>
+                        void onOpenPatientEhr(doneItem.clinicPatientId)
+                      }
+                      className="px-2.5 py-1 rounded-full bg-recessed hover:bg-ice text-ink text-[11.5px] font-medium transition-colors"
+                    >
+                      {doneItem.patientName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* RIGHT TELEMETRY TWIN STACK: Emerald Wallet + Recent Chart Folders */}
+          <div className="lg:col-span-5 flex flex-col gap-5">
+            {/* Walk-In Prepaid Wallet Card */}
+            <section className="cliniq-mesh-emerald rounded-3xl p-6 overflow-hidden flex flex-col justify-between gap-4">
+              <div aria-hidden="true" className="cliniq-grain" />
+
+              <div className="relative z-10 flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-white/75">
+                    <Wallet className="h-3.5 w-3.5 text-ok" />
+                    <span>Prepaid walk-in wallet</span>
                   </span>
+                  <div className="mt-3">
+                    <DotNumber
+                      value={formatInr(wallet.balancePaise)}
+                      size="md"
+                      tone="ivory"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onNavigateWallet}
+                  className="h-8 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-medium transition-colors shrink-0"
+                >
+                  Top up
+                </button>
+              </div>
+
+              <div className="relative z-10">
+                <ClinicalFlowWave tone="ivory" />
+                <p className="text-[12px] text-white/70 tabular-nums mt-1">
+                  Instant walk-in slot credits · Zero fee per reception desk tap
+                </p>
+              </div>
+            </section>
+
+            {/* Stacked Patient Archive & Quick Jump Chips */}
+            <section className="cliniq-bento-card p-6 flex-1 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="cliniq-heading-face text-[18px] text-ink">
+                    Quick chart launch
+                  </h2>
+                  <p className="text-[12px] text-muted mt-0.5">
+                    AES-256 encrypted longitudinal records
+                  </p>
+                </div>
+                {!tvEntitled && (
+                  <button
+                    type="button"
+                    onClick={onUpgradeRequest}
+                    className="h-7 px-3 rounded-full bg-ink text-surface text-[11px] font-medium inline-flex items-center gap-1"
+                  >
+                    <Sparkles className="h-3 w-3 text-brand-soft" />
+                    <span>Pro TV</span>
+                  </button>
                 )}
               </div>
 
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">Pulse</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="Pulse bpm"
-                    value={vitalsDraft.pulseBpm}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        pulseBpm: e.target.value,
-                      }))
-                    }
-                    placeholder="74"
-                    className="w-12 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">bpm</span>
+              {recentPatients.length === 0 ? (
+                <p className="text-[12.5px] text-muted">
+                  Recent charts populate automatically once your clinic logs its first visit.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {recentPatients.map((pt) => (
+                    <button
+                      key={pt.id}
+                      type="button"
+                      onClick={() => void onOpenPatientEhr(pt.id)}
+                      className="px-3 py-2 rounded-2xl bg-recessed hover:bg-ice border border-rule text-left inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span className="h-6 w-6 rounded-full bg-surface text-[10.5px] font-semibold text-ink inline-flex items-center justify-center border border-rule">
+                        {getInitials(pt.fullName)}
+                      </span>
+                      <span className="text-[12.5px] font-medium text-ink">
+                        {pt.fullName}
+                      </span>
+                    </button>
+                  ))}
                 </div>
-              </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">SpO2</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="SpO2 percent"
-                    value={vitalsDraft.spo2Pct}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({ ...d, spo2Pct: e.target.value }))
-                    }
-                    placeholder="98"
-                    className="w-12 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">%</span>
-                </div>
-              </div>
+  /* ------------------------------------------------------------------------ */
+  /* LOADING HYDRATION STATE                                                  */
+  /* ------------------------------------------------------------------------ */
+  if (loadingEhr || !activeEhr) {
+    return (
+      <div className="p-6 sm:p-10 max-w-5xl mx-auto w-full flex flex-col gap-5">
+        <div className="cliniq-bento-card p-8 flex flex-col gap-4">
+          <div className="h-4 w-40 rounded-full bg-recessed motion-safe:animate-pulse" />
+          <div className="h-10 w-72 rounded-2xl bg-recessed motion-safe:animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="h-36 rounded-3xl bg-surface border border-rule motion-safe:animate-pulse" />
+          <div className="h-36 rounded-3xl bg-surface border border-rule motion-safe:animate-pulse" />
+          <div className="h-36 rounded-3xl bg-surface border border-rule motion-safe:animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">Temperature</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="Temperature Celsius"
-                    value={vitalsDraft.tempCelsius}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        tempCelsius: e.target.value,
-                      }))
-                    }
-                    placeholder="37.0"
-                    className="w-12 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">°C</span>
-                </div>
-              </div>
+  /* ------------------------------------------------------------------------ */
+  /* MODE B: ACTIVE CONSULTATION COCKPIT                                      */
+  /* ------------------------------------------------------------------------ */
+  return (
+    <div className="p-4 sm:p-6 lg:px-8 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+      {/* FLOATING PATIENT COMMAND BAR & QUEUE STEPPER */}
+      <section className="cliniq-bento-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 print:hidden">
+        <div className="flex items-center gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={onCloseChartToOverview}
+            className="h-10 px-3.5 rounded-full bg-recessed hover:bg-ice text-ink text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Studio</span>
+          </button>
 
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">Weight</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="Weight kg"
-                    value={vitalsDraft.weightKg}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        weightKg: e.target.value,
-                      }))
-                    }
-                    placeholder="68"
-                    className="w-12 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">kg</span>
-                </div>
-              </div>
+          <div className="h-12 w-12 rounded-2xl bg-ink text-surface font-semibold text-[15px] flex items-center justify-center shrink-0">
+            {getInitials(activeEhr.patient.fullName)}
+          </div>
 
-              <div className="px-5 py-3.5">
-                <span className="block text-[11px] text-muted">Blood sugar</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <input
-                    aria-label="Blood sugar mg/dL"
-                    value={vitalsDraft.bloodSugarMgDl}
-                    onChange={(e) =>
-                      setVitalsDraft((d) => ({
-                        ...d,
-                        bloodSugarMgDl: e.target.value,
-                      }))
-                    }
-                    placeholder="110"
-                    className="w-14 bg-transparent text-[19px] font-semibold text-ink focus:outline-none"
-                  />
-                  <span className="text-[11px] text-muted">mg/dL</span>
-                </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="cliniq-heading-face text-[24px] sm:text-[28px] text-ink truncate leading-none">
+                {activeEhr.patient.fullName}
+              </h1>
+              {activeAppt?.tokenLabel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-brand text-white text-[11.5px] font-semibold tabular-nums">
+                  {activeAppt.tokenLabel}
+                </span>
+              )}
+              {activeEhr.patient.bloodGroup && (
+                <span className="px-2.5 py-0.5 rounded-full bg-ice text-brand text-[11.5px] font-semibold">
+                  {activeEhr.patient.bloodGroup}
+                </span>
+              )}
+              {activeEhr.patient.allergies.map((allergy) => (
+                <span
+                  key={allergy}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-alert/15 text-alert text-[11.5px] font-semibold"
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>Allergy: {allergy}</span>
+                </span>
+              ))}
+            </div>
+
+            <p className="text-[12.5px] text-muted tabular-nums mt-1.5 truncate">
+              {[
+                activeEhr.patient.patientCode,
+                activeEhr.patient.sex,
+                activeEhr.patient.phone,
+                activeEhr.patient.address,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        </div>
+
+        {/* Tactile Consultation Stepper Actions */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={queueBusy || completedQueue.length === 0}
+            onClick={() => void runQueue("PREVIOUS")}
+            className="h-10 px-4 rounded-full bg-recessed hover:bg-ice text-ink text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Prev</span>
+          </button>
+
+          {activeAppt && (
+            <button
+              type="button"
+              disabled={queueBusy}
+              onClick={() => void runQueue("COMPLETE")}
+              className="h-10 px-4 rounded-full bg-ok/15 hover:bg-ok/25 text-ink text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Check className="h-3.5 w-3.5 text-ok" />
+              <span>Done</span>
+            </button>
+          )}
+
+          {activeAppt ? (
+            <button
+              type="button"
+              disabled={queueBusy}
+              onClick={() => void runQueue("NEXT")}
+              className="h-10 px-5 rounded-full bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+            >
+              <span>
+                {nextWaiting
+                  ? `Next · ${nextWaiting.patientName.split(" ")[0]}`
+                  : "Finish & next"}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            queue[0] && (
+              <button
+                type="button"
+                disabled={queueBusy}
+                onClick={() => void runQueue("START", queue[0].id)}
+                className="h-10 px-5 rounded-full bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Start · {queue[0].patientName.split(" ")[0]}</span>
+              </button>
+            )
+          )}
+        </div>
+      </section>
+
+      {/* SIGNAL MATRIX VITALS TELEMETRY STRIP (4 Spatial Bento Tiles) */}
+      <section
+        aria-label="Live clinical vitals and history"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-4 print:hidden"
+      >
+        {/* 1. Blood Pressure + Optical Scale */}
+        <div className="xl:col-span-3 cliniq-bento-card p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <span className="text-[11.5px] font-semibold text-muted">
+                Blood pressure
+              </span>
+              <div className="mt-2">
+                <DotNumber
+                  value={`${vitalsDraft.bpSystolic || "120"}/${vitalsDraft.bpDiastolic || "80"}`}
+                  size="sm"
+                  tone="ink"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-1 bg-recessed rounded-full px-2.5 py-1 text-[12px] font-semibold text-ink tabular-nums">
+              <input
+                aria-label="Systolic blood pressure"
+                value={vitalsDraft.bpSystolic}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({ ...d, bpSystolic: e.target.value }))
+                }
+                placeholder="120"
+                className="w-8 bg-transparent text-center focus:outline-none"
+              />
+              <span className="text-muted">/</span>
+              <input
+                aria-label="Diastolic blood pressure"
+                value={vitalsDraft.bpDiastolic}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({
+                    ...d,
+                    bpDiastolic: e.target.value,
+                  }))
+                }
+                placeholder="80"
+                className="w-8 bg-transparent text-center focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <BpOpticalRuler systolic={parsedSystolic} />
+        </div>
+
+        {/* 2. Cardio & Oxygen Saturation (Deep Emerald Signal Card) */}
+        <div className="xl:col-span-3 cliniq-mesh-emerald rounded-3xl p-5 overflow-hidden flex flex-col justify-between gap-2">
+          <div aria-hidden="true" className="cliniq-grain" />
+
+          <div className="relative z-10 flex items-start justify-between gap-2">
+            <div>
+              <span className="text-[11.5px] font-medium text-white/70">
+                Pulse · SpO₂
+              </span>
+              <div className="mt-2 flex items-baseline gap-2.5">
+                <DotNumber
+                  value={vitalsDraft.pulseBpm || "74"}
+                  size="sm"
+                  tone="ivory"
+                />
+                <span className="text-[12px] font-medium text-ok tabular-nums">
+                  {vitalsDraft.spo2Pct ? `${vitalsDraft.spo2Pct}%` : "98%"}
+                </span>
               </div>
             </div>
 
-            {/* Dual Document Split: Clinical Notes | Digital ℞ Stationery */}
-            <div className="flex-1 grid grid-cols-1 xl:grid-cols-[1.08fr_0.92fr] divide-y xl:divide-y-0 xl:divide-x divide-rule">
-              <div className="p-6 sm:p-8 flex flex-col gap-5 print:hidden">
-                {chartTab === "notes" && (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[15px] font-semibold text-ink">
-                        Consultation chart
-                      </h2>
-                      <button
-                        type="button"
-                        disabled={savingChart}
-                        onClick={async () => {
-                          setSavingChart(true);
-                          try {
-                            await onSaveChart();
-                          } finally {
-                            setSavingChart(false);
-                          }
+            <div className="flex items-center gap-1 bg-white/10 rounded-full px-2.5 py-1 text-[12px] font-medium text-white tabular-nums">
+              <input
+                aria-label="Pulse beats per minute"
+                value={vitalsDraft.pulseBpm}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({ ...d, pulseBpm: e.target.value }))
+                }
+                placeholder="74"
+                className="w-8 bg-transparent text-center focus:outline-none"
+              />
+              <span className="text-white/50">/</span>
+              <input
+                aria-label="Oxygen saturation percentage"
+                value={vitalsDraft.spo2Pct}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({ ...d, spo2Pct: e.target.value }))
+                }
+                placeholder="98"
+                className="w-7 bg-transparent text-center focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="relative z-10">
+            <ClinicalFlowWave tone="ivory" />
+          </div>
+        </div>
+
+        {/* 3. Metabolic Measures (Temp / Weight / Blood Sugar) */}
+        <div className="xl:col-span-3 cliniq-bento-card p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold text-muted">
+              Metabolic &amp; triage
+            </span>
+            {priorVital && (
+              <span className="text-[11px] text-muted tabular-nums">
+                Prior:{" "}
+                {priorVital.weightKg ? `${priorVital.weightKg}kg` : "Recorded"}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <label className="rounded-2xl bg-recessed/80 p-2.5 flex flex-col gap-1">
+              <span className="text-[10.5px] font-medium text-muted">
+                Temp °C
+              </span>
+              <input
+                value={vitalsDraft.tempCelsius}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({
+                    ...d,
+                    tempCelsius: e.target.value,
+                  }))
+                }
+                placeholder="36.8"
+                className="w-full bg-transparent text-[15px] font-semibold text-ink tabular-nums focus:outline-none"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-recessed/80 p-2.5 flex flex-col gap-1">
+              <span className="text-[10.5px] font-medium text-muted">
+                Weight
+              </span>
+              <input
+                value={vitalsDraft.weightKg}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({ ...d, weightKg: e.target.value }))
+                }
+                placeholder="68 kg"
+                className="w-full bg-transparent text-[15px] font-semibold text-ink tabular-nums focus:outline-none"
+              />
+            </label>
+
+            <label className="rounded-2xl bg-recessed/80 p-2.5 flex flex-col gap-1">
+              <span className="text-[10.5px] font-medium text-muted">
+                Sugar
+              </span>
+              <input
+                value={vitalsDraft.bloodSugarMgDl}
+                onChange={(e) =>
+                  setVitalsDraft((d) => ({
+                    ...d,
+                    bloodSugarMgDl: e.target.value,
+                  }))
+                }
+                placeholder="108"
+                className="w-full bg-transparent text-[15px] font-semibold text-ink tabular-nums focus:outline-none"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* 4. Longitudinal File Stack + 1-Tap Repeat Last Rx */}
+        <div className="xl:col-span-3 cliniq-mesh-cobalt rounded-3xl p-5 overflow-hidden flex flex-col justify-between gap-2.5">
+          <div aria-hidden="true" className="cliniq-grain" />
+
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-white/75">
+              Longitudinal file
+            </span>
+            {activeEhr.encounters.some((e) => e.prescriptions.length > 0) && (
+              <button
+                type="button"
+                onClick={repeatLastRx}
+                className="h-7 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Repeat Rx</span>
+              </button>
+            )}
+          </div>
+
+          <div className="relative z-10">
+            <StackedChartFolders
+              encounterCount={activeEhr.encounters.length}
+              rxCount={totalRxCount}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* EDITORIAL SPLIT COCKPIT: SOAP RECORD + DIGITAL Rx STATIONERY */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN: SOAP & VISIT TIMELINE */}
+        <section className="xl:col-span-7 cliniq-bento-card p-6 sm:p-7 flex flex-col gap-5 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-recessed border border-rule">
+              {(
+                [
+                  { key: "notes", label: "SOAP note" },
+                  {
+                    key: "history",
+                    label: `Visits (${activeEhr.encounters.length})`,
+                  },
+                  { key: "info", label: "Demographics" },
+                ] as const
+              ).map((tab) => {
+                const selected = chartTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() =>
+                      tab.key === "info"
+                        ? openInfoTab()
+                        : setChartTab(tab.key)
+                    }
+                    className={`relative h-8 px-4 rounded-full text-[12.5px] font-medium transition-colors ${
+                      selected ? "text-surface" : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {selected && (
+                      <motion.span
+                        layoutId="chartTabPill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 34,
                         }}
-                        className="h-8 px-4 rounded-full bg-ink text-surface text-[12px] font-medium disabled:opacity-50"
-                      >
-                        {savingChart ? "Saving…" : "Save chart"}
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col divide-y divide-rule">
-                      <div className="pb-4">
-                        <label className="block text-[11.5px] font-medium text-muted mb-1">
-                          Chief complaint
-                        </label>
-                        <input
-                          value={chiefComplaint}
-                          onChange={(e) => setChiefComplaint(e.target.value)}
-                          placeholder="Reason for visit and symptom duration…"
-                          className="w-full bg-transparent text-[14.5px] text-ink placeholder:text-muted/55 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="py-4">
-                        <label className="block text-[11.5px] font-medium text-muted mb-1">
-                          History & physical examination
-                        </label>
-                        <textarea
-                          rows={4}
-                          value={subjectiveNotes}
-                          onChange={(e) => setSubjectiveNotes(e.target.value)}
-                          placeholder="Dictate via Voice Orb or type clinical findings…"
-                          className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/55 resize-y focus:outline-none leading-relaxed"
-                        />
-                      </div>
-
-                      <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[11.5px] font-medium text-muted mb-1">
-                            Diagnosis / assessment
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={assessment}
-                            onChange={(e) => setAssessment(e.target.value)}
-                            placeholder="Primary clinical impression…"
-                            className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/55 resize-y focus:outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11.5px] font-medium text-muted mb-1">
-                            Care plan & advice
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={planNotes}
-                            onChange={(e) => setPlanNotes(e.target.value)}
-                            placeholder="Labs, dietary instructions…"
-                            className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/55 resize-y focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="pt-4 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] text-muted inline-flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5" />
-                          <span>Follow-up review</span>
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {[3, 7, 14, 30].map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              onClick={() =>
-                                setFollowUpDate(computeFollowUpIso(d))
-                              }
-                              className="h-7 px-2.5 rounded-full bg-recessed hover:bg-secondary-pill text-[11.5px] font-medium text-ink tabular-nums transition-colors"
-                            >
-                              +{d}d
-                            </button>
-                          ))}
-                          <input
-                            aria-label="Follow-up date"
-                            type="date"
-                            value={followUpDate}
-                            onChange={(e) => setFollowUpDate(e.target.value)}
-                            className="h-7 px-2.5 rounded-full bg-recessed border border-rule text-[12px] text-ink"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {chartTab === "history" && (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[15px] font-semibold text-ink">
-                        Previous consultations & dosage changes
-                      </h2>
-                      {activeEhr.activeMedications.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={repeatLastRx}
-                          className="text-[12px] font-medium text-brand hover:underline inline-flex items-center gap-1"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          <span>Repeat last Rx</span>
-                        </button>
-                      )}
-                    </div>
-                    {activeEhr.encounters.length === 0 ? (
-                      <p className="text-[13px] text-muted py-6">
-                        First consultation on file for{" "}
-                        {activeEhr.patient.fullName}.
-                      </p>
-                    ) : (
-                      <div className="flex flex-col divide-y divide-rule">
-                        {activeEhr.encounters.map((enc) => (
-                          <div
-                            key={enc.id}
-                            className="py-3.5 flex flex-col gap-1.5"
-                          >
-                            <div className="flex items-center justify-between text-[12.5px]">
-                              <span className="font-semibold text-ink">
-                                {enc.chiefComplaint ||
-                                  enc.assessment ||
-                                  "Consultation"}
-                              </span>
-                              <span className="text-muted tabular-nums">
-                                {new Date(enc.createdAt).toLocaleDateString(
-                                  "en-IN",
-                                  {
-                                    day: "numeric",
-                                    month: "short",
-                                    year: "numeric",
-                                  }
-                                )}
-                              </span>
-                            </div>
-                            {enc.assessment && (
-                              <p className="text-[12.5px] text-muted">
-                                {enc.assessment}
-                              </p>
-                            )}
-                            {enc.prescriptions.map((rx) => (
-                              <div
-                                key={rx.id}
-                                className="flex flex-wrap gap-1.5 pt-1"
-                              >
-                                {rx.items.map((item, idx) => (
-                                  <span
-                                    key={item.id ?? idx}
-                                    className="text-[11.5px] px-2.5 py-0.5 rounded-full bg-recessed text-ink tabular-nums"
-                                  >
-                                    {item.medicineName}{" "}
-                                    {item.previousDosage ? (
-                                      <strong className="text-brand font-medium">
-                                        {item.previousDosage} → {item.dosage}
-                                      </strong>
-                                    ) : (
-                                      item.dosage
-                                    )}
-                                  </span>
-                                ))}
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
+                        className="absolute inset-0 rounded-full bg-ink"
+                      />
                     )}
-                  </div>
-                )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                {chartTab === "info" && (
-                  <div className="flex flex-col gap-4">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[15px] font-semibold text-ink">
-                        Encrypted demographics & contact
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await onUpdatePatientMeta({
-                            email: editEmail,
-                            phone: editPhone,
-                            address: editAddress,
-                            emergencyContact: editEmergency,
-                            allergies: editAllergies
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                          });
-                          setChartTab("notes");
-                        }}
-                        className="h-8 px-4 rounded-full bg-ink text-surface text-[12px] font-medium"
-                      >
-                        Save info
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      <div>
-                        <label className="block text-[11.5px] text-muted mb-1">
-                          Email (digital Rx delivery)
-                        </label>
-                        <input
-                          value={editEmail}
-                          onChange={(e) => setEditEmail(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11.5px] text-muted mb-1">
-                          Phone
-                        </label>
-                        <input
-                          value={editPhone}
-                          onChange={(e) => setEditPhone(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-[11.5px] text-muted mb-1">
-                          Address
-                        </label>
-                        <input
-                          value={editAddress}
-                          onChange={(e) => setEditAddress(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11.5px] text-muted mb-1">
-                          Allergies (comma-separated)
-                        </label>
-                        <input
-                          value={editAllergies}
-                          onChange={(e) => setEditAllergies(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11.5px] text-muted mb-1">
-                          Emergency contact
-                        </label>
-                        <input
-                          value={editEmergency}
-                          onChange={(e) => setEditEmergency(e.target.value)}
-                          className="w-full h-9 px-3 rounded-xl bg-recessed border border-rule text-[13px] text-ink"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
+            {chartTab === "notes" && (
+              <button
+                type="button"
+                disabled={savingChart}
+                onClick={async () => {
+                  setSavingChart(true);
+                  await onSaveChart();
+                  setSavingChart(false);
+                }}
+                className="h-9 px-5 rounded-full bg-ink text-surface text-[12.5px] font-medium hover:opacity-90 disabled:opacity-45 transition-opacity"
+              >
+                {savingChart ? "Saving chart…" : "Save clinical note"}
+              </button>
+            )}
+          </div>
+
+          {chartTab === "notes" && (
+            <div className="flex flex-col gap-4">
+              <div className="rounded-2xl bg-recessed/70 p-4 border border-rule">
+                <label className="text-[11.5px] font-semibold text-muted block mb-1.5">
+                  Chief complaint
+                </label>
+                <input
+                  value={chiefComplaint}
+                  onChange={(e) => setChiefComplaint(e.target.value)}
+                  placeholder="Primary presenting symptoms or patient goal…"
+                  className="w-full bg-transparent text-[15px] font-medium text-ink placeholder:text-muted/65 focus:outline-none"
+                />
               </div>
 
-              {/* Right Digital ℞ Stationery Column */}
-              <div className="p-6 sm:p-8 flex flex-col gap-4 bg-ivory/20">
-                <div className="hidden print:block pb-3 border-b border-rule">
-                  <p className="text-[18px] font-bold">{clinicName}</p>
-                  <p className="text-[13px]">
-                    {doctorName}
-                    {doctorCredentials ? ` · ${doctorCredentials}` : ""}
-                    {doctorRegNo ? ` · Reg ${doctorRegNo}` : ""}
-                  </p>
-                  {rxHeaderText && (
-                    <p className="text-[12px] text-muted">{rxHeaderText}</p>
-                  )}
-                  <p className="text-[13px] mt-2">
-                    Patient: {activeEhr.patient.fullName} · Date:{" "}
-                    {new Date().toLocaleDateString("en-IN")}
-                  </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-recessed/70 p-4 border border-rule">
+                  <label className="text-[11.5px] font-semibold text-muted block mb-1.5">
+                    Clinical examination
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={subjectiveNotes}
+                    onChange={(e) => setSubjectiveNotes(e.target.value)}
+                    placeholder="Auscultation, history of present illness, exam findings…"
+                    className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/65 focus:outline-none resize-none leading-relaxed"
+                  />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 print:hidden">
-                  <div className="flex items-center gap-2">
-                    <span className="h-6 w-6 rounded-md bg-ink text-surface text-[13px] font-serif font-semibold inline-flex items-center justify-center">
-                      ℞
-                    </span>
-                    <h2 className="text-[15px] font-semibold text-ink">
-                      Prescription
-                    </h2>
-                  </div>
+                <div className="rounded-2xl bg-recessed/70 p-4 border border-rule">
+                  <label className="text-[11.5px] font-semibold text-muted block mb-1.5">
+                    Assessment &amp; diagnosis
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={assessment}
+                    onChange={(e) => setAssessment(e.target.value)}
+                    placeholder="Primary diagnosis, differentials, clinical impression…"
+                    className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/65 focus:outline-none resize-none leading-relaxed"
+                  />
+                </div>
+              </div>
 
-                  <div className="flex items-center gap-1.5">
-                    {activeEhr.activeMedications.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={repeatLastRx}
-                        className="h-7 px-2.5 rounded-full bg-surface border border-rule text-[11.5px] font-medium text-ink hover:bg-recessed transition-colors"
-                      >
-                        Repeat last
-                      </button>
-                    )}
+              <div className="rounded-2xl bg-recessed/70 p-4 border border-rule">
+                <label className="text-[11.5px] font-semibold text-muted block mb-1.5">
+                  Care plan &amp; investigations
+                </label>
+                <textarea
+                  rows={3}
+                  value={planNotes}
+                  onChange={(e) => setPlanNotes(e.target.value)}
+                  placeholder="Follow-up investigations, lifestyle advice, referral notes…"
+                  className="w-full bg-transparent text-[13.5px] text-ink placeholder:text-muted/65 focus:outline-none resize-none leading-relaxed"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Calendar className="h-4 w-4 text-brand" />
+                  <span className="text-[12.5px] font-medium text-muted">
+                    Follow-up:
+                  </span>
+                  <input
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
+                    className="h-8 px-3 rounded-full bg-recessed border border-rule text-[12.5px] text-ink tabular-nums focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {[3, 7, 14, 30].map((d) => (
                     <button
+                      key={d}
                       type="button"
-                      onClick={() =>
-                        setRxDraftItems((prev) => [
-                          ...prev,
+                      onClick={() => setFollowUpDate(computeFollowUpIso(d))}
+                      className="h-7 px-3 rounded-full bg-recessed hover:bg-ice text-[11.5px] font-medium text-ink transition-colors tabular-nums"
+                    >
+                      +{d}d
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {chartTab === "history" && (
+            <div className="flex flex-col gap-3">
+              {activeEhr.encounters.length === 0 ? (
+                <div className="rounded-2xl bg-recessed/70 p-6 flex items-center gap-3 text-[13px] text-muted">
+                  <History className="h-4 w-4 shrink-0" />
+                  <span>First visit recorded for this patient.</span>
+                </div>
+              ) : (
+                activeEhr.encounters.map((enc) => (
+                  <div
+                    key={enc.id}
+                    className="rounded-2xl bg-recessed/65 border border-rule p-4 flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-semibold text-ink">
+                        {enc.chiefComplaint ?? "Routine visit"}
+                      </span>
+                      <span className="text-muted tabular-nums">
+                        {new Date(enc.completedAt ?? enc.createdAt).toLocaleDateString(
+                          "en-IN",
                           {
-                            medicineName: "",
-                            dosage: "500 mg",
-                            frequency: "Once daily",
-                            timing: "After food",
-                            durationDays: 5,
-                          },
-                        ])
-                      }
-                      className="h-7 px-2.5 rounded-full bg-surface border border-rule text-[11.5px] font-medium text-ink inline-flex items-center gap-1 hover:bg-recessed transition-colors"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>Add</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="h-7 px-2.5 rounded-full bg-surface border border-rule text-[11.5px] font-medium text-ink inline-flex items-center gap-1 hover:bg-recessed transition-colors"
-                    >
-                      <Printer className="h-3 w-3" />
-                      <span>Print</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex-1 flex flex-col divide-y divide-rule">
-                  {rxDraftItems.length === 0 ? (
-                    <div className="py-10 text-center text-[13px] text-muted">
-                      Press{" "}
-                      <kbd className="px-1.5 py-0.5 rounded bg-surface border border-rule text-[11px]">
-                        Space
-                      </kbd>{" "}
-                      and say “Decrease Metformin from 500 to 200” or click Add.
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          }
+                        )}
+                      </span>
                     </div>
-                  ) : (
-                    rxDraftItems.map((item, idx) => {
-                      const allergyWarn = detectAllergyConflict(
-                        item.medicineName,
-                        activeEhr.patient.allergies
-                      );
-                      return (
-                        <div key={idx} className="py-3 flex flex-col gap-1.5">
-                          <div className="flex items-center gap-2">
-                            <input
-                              value={item.medicineName}
-                              onChange={(e) =>
-                                setRxDraftItems((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? { ...r, medicineName: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              placeholder="Medication name"
-                              className="flex-1 min-w-0 bg-transparent text-[14px] font-medium text-ink placeholder:text-muted/60 focus:outline-none"
-                            />
-                            <input
-                              value={item.dosage}
-                              onChange={(e) =>
-                                setRxDraftItems((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? { ...r, dosage: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              placeholder="200 mg"
-                              className="w-20 text-right bg-transparent text-[13.5px] font-semibold text-brand tabular-nums focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              aria-label="Remove item"
-                              onClick={() =>
-                                setRxDraftItems((prev) =>
-                                  prev.filter((_, i) => i !== idx)
-                                )
-                              }
-                              className="text-muted hover:text-alert print:hidden transition-colors"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                            {item.previousDosage && (
-                              <span className="px-2 py-0.5 rounded-full bg-ice text-brand font-medium tabular-nums">
+                    {enc.assessment && (
+                      <p className="text-[13px] text-ink/85">{enc.assessment}</p>
+                    )}
+                    {enc.prescriptions.map((rx) => (
+                      <div key={rx.id} className="flex flex-wrap gap-1.5 pt-1">
+                        {rx.items.map((item, i) => (
+                          <span
+                            key={`${rx.id}-${i}`}
+                            className="px-3 py-1 rounded-full bg-surface border border-rule text-[12px] text-ink tabular-nums"
+                          >
+                            <span className="font-medium">
+                              {item.medicineName}
+                            </span>{" "}
+                            {item.previousDosage ? (
+                              <span className="text-brand font-semibold">
                                 {item.previousDosage} → {item.dosage}
                               </span>
+                            ) : (
+                              <span className="text-muted">{item.dosage}</span>
                             )}
-                            <input
-                              value={item.frequency}
-                              onChange={(e) =>
-                                setRxDraftItems((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? { ...r, frequency: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              className="w-24 bg-transparent text-ink/80 focus:outline-none"
-                            />
-                            <span>·</span>
-                            <input
-                              value={item.timing ?? ""}
-                              onChange={(e) =>
-                                setRxDraftItems((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? { ...r, timing: e.target.value }
-                                      : r
-                                  )
-                                )
-                              }
-                              className="w-24 bg-transparent text-ink/80 focus:outline-none"
-                            />
-                            <span>·</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={365}
-                              value={item.durationDays ?? 5}
-                              onChange={(e) =>
-                                setRxDraftItems((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? {
-                                          ...r,
-                                          durationDays: Number(e.target.value),
-                                        }
-                                      : r
-                                  )
-                                )
-                              }
-                              className="w-10 bg-transparent text-ink/80 tabular-nums focus:outline-none"
-                            />
-                            <span>days</span>
-                          </div>
+                          </span>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
-                          {allergyWarn && (
-                            <p className="text-[11.5px] text-alert flex items-center gap-1.5">
-                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                              <span>{allergyWarn}</span>
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-rule flex flex-col gap-2.5 print:hidden">
+          {chartTab === "info" && (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="rounded-2xl bg-recessed/70 p-3.5 border border-rule">
+                  <span className="text-[11px] font-medium text-muted block mb-1">
+                    Email (for Rx delivery)
+                  </span>
                   <input
-                    value={rxNotes}
-                    onChange={(e) => setRxNotes(e.target.value)}
-                    placeholder="Additional pharmacy or dietary advice…"
-                    className="w-full bg-transparent text-[12.5px] text-ink placeholder:text-muted/60 focus:outline-none"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="patient@example.com"
+                    className="w-full bg-transparent text-[13.5px] text-ink focus:outline-none"
                   />
+                </label>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      disabled={savingRx || rxDraftItems.length === 0}
-                      onClick={() => void handleSignRx()}
-                      className="h-8 px-4 rounded-full bg-brand text-white text-[12.5px] font-medium disabled:opacity-45"
-                    >
-                      {savingRx ? "Signing…" : "Sign & save Rx"}
-                    </button>
+                <label className="rounded-2xl bg-recessed/70 p-3.5 border border-rule">
+                  <span className="text-[11px] font-medium text-muted block mb-1">
+                    Phone number
+                  </span>
+                  <input
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full bg-transparent text-[13.5px] text-ink tabular-nums focus:outline-none"
+                  />
+                </label>
+              </div>
 
-                    {latestPrescriptions[0] && (
+              <label className="rounded-2xl bg-recessed/70 p-3.5 border border-rule">
+                <span className="text-[11px] font-medium text-muted block mb-1">
+                  Residential address
+                </span>
+                <input
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  className="w-full bg-transparent text-[13.5px] text-ink focus:outline-none"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="rounded-2xl bg-recessed/70 p-3.5 border border-rule">
+                  <span className="text-[11px] font-medium text-muted block mb-1">
+                    Known allergies (comma separated)
+                  </span>
+                  <input
+                    value={editAllergies}
+                    onChange={(e) => setEditAllergies(e.target.value)}
+                    placeholder="Penicillin, Sulfa"
+                    className="w-full bg-transparent text-[13.5px] text-ink focus:outline-none"
+                  />
+                </label>
+
+                <label className="rounded-2xl bg-recessed/70 p-3.5 border border-rule">
+                  <span className="text-[11px] font-medium text-muted block mb-1">
+                    Emergency contact
+                  </span>
+                  <input
+                    value={editEmergency}
+                    onChange={(e) => setEditEmergency(e.target.value)}
+                    className="w-full bg-transparent text-[13.5px] text-ink focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  void onUpdatePatientMeta({
+                    email: editEmail,
+                    phone: editPhone,
+                    address: editAddress,
+                    emergencyContact: editEmergency,
+                    allergies: editAllergies
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                className="self-start h-9 px-5 rounded-full bg-ink text-surface text-[12.5px] font-medium hover:opacity-90 transition-opacity"
+              >
+                Save demographics
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT COLUMN: DIGITAL Rx STATIONERY PAD */}
+        <article className="xl:col-span-5 cliniq-rx-paper p-6 sm:p-7 flex flex-col gap-5 print:border-none print:shadow-none">
+          {/* Print Letterhead */}
+          <div className="hidden print:flex justify-between items-start border-b border-rule pb-4">
+            <div>
+              <h2 className="text-[20px] font-semibold text-ink">
+                {clinicName}
+              </h2>
+              <p className="text-[12px] text-muted">
+                {doctorName}
+                {doctorCredentials ? ` · ${doctorCredentials}` : ""}
+                {doctorRegNo ? ` · Reg ${doctorRegNo}` : ""}
+              </p>
+              {rxHeaderText && (
+                <p className="text-[11.5px] text-muted mt-1">{rxHeaderText}</p>
+              )}
+            </div>
+            <div className="text-right text-[12px] text-ink">
+              <p className="font-semibold">{activeEhr.patient.fullName}</p>
+              <p className="text-muted tabular-nums">
+                {activeEhr.patient.patientCode}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 print:hidden">
+            <div className="flex items-center gap-2.5">
+              <span className="h-9 w-9 rounded-2xl bg-ice text-brand font-bold text-[18px] flex items-center justify-center">
+                ℞
+              </span>
+              <div>
+                <h2 className="cliniq-heading-face text-[20px] text-ink leading-none">
+                  Prescription
+                </h2>
+                <p className="text-[11.5px] text-muted mt-0.5 tabular-nums">
+                  {rxDraftItems.length}{" "}
+                  {rxDraftItems.length === 1 ? "medicine" : "medicines"} staged
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setRxDraftItems((prev) => [
+                    ...prev,
+                    {
+                      medicineName: "",
+                      dosage: "500 mg",
+                      frequency: "1-0-1",
+                      timing: "After food",
+                      durationDays: 5,
+                    },
+                  ])
+                }
+                className="h-8 px-3.5 rounded-full bg-recessed hover:bg-ice text-[12px] font-medium text-ink inline-flex items-center gap-1 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Rx</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                aria-label="Print prescription"
+                className="h-8 w-8 rounded-full bg-recessed hover:bg-ice text-ink inline-flex items-center justify-center transition-colors"
+              >
+                <Printer className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {rxDraftItems.length === 0 ? (
+              <div className="rounded-2xl bg-recessed/65 border border-dashed border-rule p-6 text-center">
+                <p className="text-[13px] font-medium text-ink">
+                  Prescription pad is ready
+                </p>
+                <p className="text-[12px] text-muted mt-1">
+                  Speak to Niko (e.g. &ldquo;Add Paracetamol 650 twice daily&rdquo;) or click Add Rx.
+                </p>
+              </div>
+            ) : (
+              rxDraftItems.map((item, idx) => {
+                const allergyWarn = detectAllergyConflict(
+                  item.medicineName,
+                  activeEhr.patient.allergies
+                );
+                return (
+                  <div
+                    key={idx}
+                    className={`rounded-2xl p-3.5 border flex flex-col gap-2 ${
+                      allergyWarn
+                        ? "bg-alert/10 border-alert/40"
+                        : "bg-recessed/65 border-rule"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        value={item.medicineName}
+                        onChange={(e) =>
+                          setRxDraftItems((prev) =>
+                            prev.map((m, i) =>
+                              i === idx
+                                ? { ...m, medicineName: e.target.value }
+                                : m
+                            )
+                          )
+                        }
+                        placeholder="Medicine name"
+                        className="flex-1 bg-transparent font-semibold text-[14px] text-ink focus:outline-none"
+                      />
+
+                      {item.previousDosage && (
+                        <span className="px-2 py-0.5 rounded-full bg-ice text-brand text-[11px] font-semibold tabular-nums">
+                          {item.previousDosage} → {item.dosage}
+                        </span>
+                      )}
+
                       <button
                         type="button"
                         onClick={() =>
-                          emailRxEntitled
-                            ? void onEmailPrescription(
-                                latestPrescriptions[0].id,
-                                activeEhr.patient.email ?? undefined
-                              )
-                            : onUpgradeRequest()
+                          setRxDraftItems((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
                         }
-                        className="h-8 px-3.5 rounded-full bg-surface border border-rule text-[12px] font-medium text-ink inline-flex items-center gap-1.5 hover:bg-recessed transition-colors"
+                        aria-label="Remove medicine"
+                        className="text-muted hover:text-alert transition-colors print:hidden"
                       >
-                        <Mail className="h-3.5 w-3.5 text-brand" />
-                        <span>
-                          {emailRxEntitled
-                            ? "Email patient Rx"
-                            : "Email Rx (Pro)"}
-                        </span>
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted tabular-nums">
+                      <input
+                        value={item.dosage}
+                        onChange={(e) =>
+                          setRxDraftItems((prev) =>
+                            prev.map((m, i) =>
+                              i === idx ? { ...m, dosage: e.target.value } : m
+                            )
+                          )
+                        }
+                        placeholder="500 mg"
+                        className="w-20 px-2 py-1 rounded-lg bg-surface border border-rule text-ink font-medium focus:outline-none"
+                      />
+                      <input
+                        value={item.frequency}
+                        onChange={(e) =>
+                          setRxDraftItems((prev) =>
+                            prev.map((m, i) =>
+                              i === idx
+                                ? { ...m, frequency: e.target.value }
+                                : m
+                            )
+                          )
+                        }
+                        placeholder="1-0-1"
+                        className="w-16 px-2 py-1 rounded-lg bg-surface border border-rule text-ink font-medium text-center focus:outline-none"
+                      />
+                      <input
+                        value={item.timing ?? ""}
+                        onChange={(e) =>
+                          setRxDraftItems((prev) =>
+                            prev.map((m, i) =>
+                              i === idx ? { ...m, timing: e.target.value } : m
+                            )
+                          )
+                        }
+                        placeholder="After food"
+                        className="w-24 px-2 py-1 rounded-lg bg-surface border border-rule text-ink focus:outline-none"
+                      />
+                      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface border border-rule">
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.durationDays ?? 5}
+                          onChange={(e) =>
+                            setRxDraftItems((prev) =>
+                              prev.map((m, i) =>
+                                i === idx
+                                  ? {
+                                      ...m,
+                                      durationDays: Number(e.target.value) || 1,
+                                    }
+                                  : m
+                              )
+                            )
+                          }
+                          className="w-9 bg-transparent text-ink font-medium focus:outline-none"
+                        />
+                        <span>d</span>
+                      </div>
+                    </div>
+
+                    {allergyWarn && (
+                      <p className="text-[11.5px] text-alert font-medium flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span>{allergyWarn}</span>
+                      </p>
                     )}
                   </div>
+                );
+              })
+            )}
+          </div>
 
-                  {rxStatus && (
-                    <p className="text-[12px] text-brand">{rxStatus}</p>
-                  )}
-                </div>
+          <div className="pt-3 border-t border-rule flex flex-col gap-3 print:hidden">
+            <input
+              value={rxNotes}
+              onChange={(e) => setRxNotes(e.target.value)}
+              placeholder="Additional pharmacy or dietary advice…"
+              className="w-full h-9 px-3.5 rounded-xl bg-recessed/70 text-[12.5px] text-ink placeholder:text-muted/65 focus:outline-none"
+            />
 
-                {rxFooterText && (
-                  <p className="hidden print:block text-[11px] text-muted pt-3 border-t border-rule">
-                    {rxFooterText}
-                  </p>
-                )}
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={savingRx || rxDraftItems.length === 0}
+                onClick={() => void handleSignRx()}
+                className="h-9 px-5 rounded-full bg-brand text-white text-[12.5px] font-semibold disabled:opacity-45 hover:opacity-90 transition-opacity"
+              >
+                {savingRx ? "Signing…" : "Sign & save Rx"}
+              </button>
+
+              {latestPrescriptions[0] && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    emailRxEntitled
+                      ? void onEmailPrescription(
+                          latestPrescriptions[0].id,
+                          activeEhr.patient.email ?? undefined
+                        )
+                      : onUpgradeRequest()
+                  }
+                  className="h-9 px-4 rounded-full bg-recessed hover:bg-ice text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-brand" />
+                  <span>
+                    {emailRxEntitled ? "Email patient Rx" : "Email Rx (Pro)"}
+                  </span>
+                </button>
+              )}
             </div>
-          </article>
-        )}
+
+            {rxStatus && (
+              <p className="text-[12px] font-medium text-brand">{rxStatus}</p>
+            )}
+          </div>
+
+          {rxFooterText && (
+            <p className="hidden print:block text-[11px] text-muted pt-3 border-t border-rule">
+              {rxFooterText}
+            </p>
+          )}
+        </article>
       </div>
     </div>
   );
