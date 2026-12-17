@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { signIn } from "next-auth/react";
 import { motion, useReducedMotion } from "motion/react";
@@ -39,6 +40,7 @@ export function ClinicDialog({
   onChangeAuthRole,
   onClose,
 }: ClinicDialogProps) {
+  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchDoctorResult[]>([]);
@@ -181,8 +183,17 @@ export function ClinicDialog({
   const trimmed = query.trim();
   const activeItems = results;
 
-  const selectAndGoToBooking = () => {
-    closeAnimated();
+  const selectAndGoToBooking = (chosen?: SearchDoctorResult) => {
+    const targetDoc = chosen ?? activeItems[selectedIdx];
+    void closeAnimated();
+    if (targetDoc?.doctorSlug) {
+      router.push(`/d/${encodeURIComponent(targetDoc.doctorSlug)}`);
+      return;
+    }
+    if (targetDoc?.clinicSlug) {
+      router.push(`/c/${encodeURIComponent(targetDoc.clinicSlug)}`);
+      return;
+    }
     const target = document.getElementById("workbench");
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -244,7 +255,7 @@ export function ClinicDialog({
                       key={ad.id}
                       type="button"
                       onMouseEnter={() => setSelectedIdx(idx)}
-                      onClick={selectAndGoToBooking}
+                      onClick={() => selectAndGoToBooking(ad)}
                       className={`w-full rounded-xl px-3 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
                         active ? "bg-recessed" : "hover:bg-recessed/60"
                       }`}
@@ -298,7 +309,7 @@ export function ClinicDialog({
                     key={doc.id}
                     type="button"
                     onMouseEnter={() => setSelectedIdx(idx)}
-                    onClick={selectAndGoToBooking}
+                    onClick={() => selectAndGoToBooking(doc)}
                     className={`w-full rounded-xl px-3 py-2.5 text-left flex items-center justify-between gap-3.5 transition-colors ${
                       active ? "bg-recessed" : "hover:bg-recessed/60"
                     }`}

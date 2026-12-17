@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { decryptPhi, encryptPhi, hashPhone } from "@/lib/crypto";
 import type { QueueItemDTO } from "@/lib/doctor-types";
 import { assertClinicEntitlement } from "@/lib/entitlements";
+import { publishDoctorSlotUpdate } from "@/lib/booking-pubsub";
 import { invalidateClinicPatientIndex } from "@/lib/fast-lookup/patient-search";
 import { recordAuditLog } from "@/lib/security";
 import { publishClinicTvUpdate } from "@/lib/tv-pubsub";
@@ -271,6 +272,7 @@ export async function createWalkInWithWallet(params: {
     });
 
     invalidateClinicPatientIndex(params.clinicId);
+    publishDoctorSlotUpdate(params.doctorId, queueDate.toISOString().slice(0, 10));
     void publishClinicTvUpdate(params.clinicId, queueDate);
 
     return result;
@@ -656,6 +658,8 @@ export async function createWalkInQrHold(params: {
       resourceId: appointment.id,
       details: { feePaise: clinic.bookingFeePaise },
     });
+
+    publishDoctorSlotUpdate(params.doctorId, queueDate.toISOString().slice(0, 10));
 
     return {
       appointmentId: appointment.id,

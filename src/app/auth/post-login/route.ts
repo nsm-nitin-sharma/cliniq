@@ -8,6 +8,11 @@ import { recordAuditLog } from "@/lib/security";
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const rawIntent = request.nextUrl.searchParams.get("intent");
+  const rawNext = request.nextUrl.searchParams.get("next");
+  const safeNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : null;
   const intent =
     rawIntent === "staff"
       ? "STAFF"
@@ -226,7 +231,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (intent === "PATIENT") {
-      return NextResponse.redirect(new URL("/", origin));
+      return NextResponse.redirect(new URL(safeNext ?? "/", origin));
     }
 
     const activeMembership = user?.clinicMemberships[0];

@@ -4,6 +4,10 @@ import { prisma } from "@/lib/db";
 import { assertClinicEntitlement, EntitlementError } from "@/lib/entitlements";
 import { AuthorizationError, requireClinicAccess } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/security";
+import {
+  invalidateDoctorPublicCache,
+  publishDoctorSlotUpdate,
+} from "@/lib/booking-pubsub";
 import { publishClinicTvUpdate } from "@/lib/tv-pubsub";
 
 const serviceInputSchema = z.object({
@@ -277,6 +281,9 @@ export async function PUT(request: NextRequest) {
     if (parsed.data.clinicSettings?.tvPrivacyMode) {
       void publishClinicTvUpdate(actor.clinicId);
     }
+
+    invalidateDoctorPublicCache();
+    publishDoctorSlotUpdate(doctorId, "");
 
     await recordAuditLog({
       clinicId: actor.clinicId,
