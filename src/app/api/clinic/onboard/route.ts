@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { hashPhone, encryptPhi } from "@/lib/crypto";
+import { registerClinicInFastLookup } from "@/lib/fast-lookup/search-registry";
 import { AuthorizationError, requireAuthenticatedUser } from "@/lib/rbac";
 import {
   checkRateLimit,
@@ -187,6 +188,7 @@ export async function POST(request: Request) {
         },
       });
 
+      let createdDoctorSlug: string | null = null;
       if (data.roleMode === "DOCTOR_ADMIN") {
         const docBaseSlug = toSlugBase(data.doctorDisplayName!);
         const slugCollision = await tx.doctorProfile.findUnique({
@@ -196,6 +198,7 @@ export async function POST(request: Request) {
         const doctorSlug = slugCollision
           ? `${docBaseSlug}-${Math.random().toString(36).slice(2, 6)}`
           : docBaseSlug;
+        createdDoctorSlug = doctorSlug;
 
         const doctor = await tx.doctorProfile.create({
           data: {
@@ -232,15 +235,27 @@ export async function POST(request: Request) {
         });
       }
 
-      return clinic;
+      return {
+        clinic,
+        doctorSlug: createdDoctorSlug,
+      };
     }, { timeout: 15000 });
 
+    registerClinicInFastLookup({
+      clinicSlug: created.clinic.slug,
+      clinicName: created.clinic.name,
+      city: data.city,
+      doctorSlug: created.doctorSlug,
+      doctorName: data.doctorDisplayName ?? null,
+      specialty: data.specialty ?? null,
+    });
+
     await recordAuditLog({
-      clinicId: created.id,
+      clinicId: created.clinic.id,
       actorUserId: actor.userId,
       action: "CLINIC_ONBOARDED",
       resourceType: "Clinic",
-      resourceId: created.id,
+      resourceId: created.clinic.id,
       details: { roleMode: data.roleMode, planTier: "TRIAL" },
     });
 
@@ -248,9 +263,9 @@ export async function POST(request: Request) {
       {
         ok: true,
         clinic: {
-          id: created.id,
-          slug: created.slug,
-          name: created.name,
+          id: created.clinic.id,
+          slug: created.clinic.slug,
+          name: created.clinic.name,
         },
         redirectTo: "/dashboard",
       },

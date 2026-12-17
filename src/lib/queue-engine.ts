@@ -343,3 +343,141 @@ export async function reorderClinicQueue(params: {
 
   return getClinicQueue(params.clinicId, params.queueDate);
 }
+
+/**
+ * Path 2 & 3 Walk-In QR Hold:
+ * Locks a 7-minute HELD slot under PostgreSQL `btree_gist` exclusion so the
+ * walk-in patient can scan & pay the fixed platform fee directly on their phone.
+ */
+export async function createWalkInQrHold(params: {
+  clinicId: string;
+  actorUserId: string;
+  doctorId: string;
+  serviceId?: string;
+  patientName: string;
+  patientPhone: string;
+  patientEmail?: string;
+  startsAt: Date;
+  endsAt: Date;
+  notes?: string;
+}): Promise<{
+  appointmentId: string;
+  holdExpiresAt: string;
+  feePaise: number;
+  qrPayPath: string;
+}> {
+  await assertClinicEntitlement(params.clinicId, {
+    feature: "ONLINE_BOOKING",
+    requireWrite: true,
+    checkNewBookingQuota: true,
+  });
+
+  const assignment = await prisma.clinicDoctorAssignment.findUnique({
+    where: {
+      clinicId_doctorId: {
+        clinicId: params.clinicId,
+        doctorId: params.doctorId,
+      },
+    },
+    select: { isActive: true, cabinLabel: true },
+  });
+
+  if (!assignment || !assignment.isActive) {
+    throw new QueueEngineError(
+      "DOCTOR_NOT_IN_CLINIC",
+      "Selected doctor is not active in this clinic.",
+      404
+    );
+  }
+
+  const clinic = await prisma.clinic.findUniqueOrThrow({
+    where: { id: params.clinicId },
+    select: { slug: true, bookingFeePaise: true },
+  });
+
+  const phoneDigest = hashPhone(params.patientPhone);
+  const phoneEnc = encryptPhi(params.patientPhone);
+  const queueDate = new Date(params.startsAt.toISOString().slice(0, 10));
+  const holdExpiresAt = new Date(Date.now() + 7 * 60 * 1000);
+
+  try {
+    const appointment = await prisma.$transaction(
+      async (tx) => {
+        let clinicPatient = await tx.clinicPatient.findFirst({
+          where: {
+            clinicId: params.clinicId,
+            phoneHash: phoneDigest,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!clinicPatient) {
+          clinicPatient = await tx.clinicPatient.create({
+            data: {
+              clinicId: params.clinicId,
+              fullName: params.patientName,
+              email: params.patientEmail ?? null,
+              phoneHash: phoneDigest,
+              phoneEncrypted: phoneEnc,
+            },
+            select: { id: true },
+          });
+        }
+
+        return tx.appointment.create({
+          data: {
+            clinicId: params.clinicId,
+            doctorId: params.doctorId,
+            serviceId: params.serviceId ?? null,
+            clinicPatientId: clinicPatient.id,
+            bookedByUserId: params.actorUserId,
+            bookingSource: "WALK_IN",
+            feeSettlementMethod: "DESK_QR",
+            status: "HELD",
+            startsAt: params.startsAt,
+            endsAt: params.endsAt,
+            holdExpiresAt,
+            idempotencyKey: `walkin_qr_${crypto.randomUUID()}`,
+            queueDate,
+            cabinLabel: assignment.cabinLabel,
+            bookingFeePaise: clinic.bookingFeePaise,
+            notes: params.notes ?? null,
+          },
+          select: { id: true },
+        });
+      },
+      { timeout: 15000 }
+    );
+
+    await recordAuditLog({
+      clinicId: params.clinicId,
+      actorUserId: params.actorUserId,
+      action: "WALK_IN_QR_HOLD_CREATED",
+      resourceType: "Appointment",
+      resourceId: appointment.id,
+      details: { feePaise: clinic.bookingFeePaise },
+    });
+
+    return {
+      appointmentId: appointment.id,
+      holdExpiresAt: holdExpiresAt.toISOString(),
+      feePaise: clinic.bookingFeePaise,
+      qrPayPath: `/c/${clinic.slug}/walkin?hold=${encodeURIComponent(appointment.id)}`,
+    };
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError ||
+      (err instanceof Error &&
+        /23P01|appointments_single_person_slot_excl|exclusion constraint/i.test(
+          err.message
+        ))
+    ) {
+      throw new QueueEngineError(
+        "SLOT_CONFLICT",
+        "This doctor already has an overlapping booking for that time slot.",
+        409
+      );
+    }
+    throw err;
+  }
+}

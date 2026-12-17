@@ -43,7 +43,8 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 ### B. Live Queue & Waiting Room Display
 - **Waiting Room TV Screen (`/tv/<clinic-slug>`)**: High-contrast dark display updated in real time via SSE showing *Now Serving* (Token #, Cabin #, privacy toggle), *Up Next*, dynamic *Estimated Wait Time*, and *Doctor Status*.
 - **Patient Mobile Live Tracker**: Real-time queue position link for booked patients.
-- **Staff Queue Console**: Check-in, Call Next, **Drag-and-Drop Queue Reordering** (persisted atomically via `queueOrder` + `AuditLog`), Priority/Emergency Insert, No-Show, Reassign Room, 1-tap Walk-in booking via **Prepaid Clinic Desk Wallet** (or QR self-pay fallback).
+- **Staff Queue Console**: Check-in, Call Next, **Drag-and-Drop Queue Reordering** (persisted atomically via `queueOrder` + `AuditLog`), Priority/Emergency Insert, No-Show, Reassign Room, and the **3-Path Walk-In Booking Model** (*Path 1*: 1-tap Prepaid Clinic Desk Wallet debit; *Path 2*: Patient Desk QR self-checkout `/walkin`; *Path 3*: Zero-balance fallback patient-pays QR hold).
+  - *UI Handoff Note for Future Staff Dashboard Build*: When designing `/staff` UI from scratch, connect: (a) Prepaid Wallet Credit Pill + 1-click Pack Top-Up drawer (`GET /api/clinic/wallet`, `POST /api/clinic/wallet/topup-intent`), (b) 1-Tap Walk-In Form (`POST /api/staff/queue`) falling back cleanly to the Patient-Pays QR sheet (`POST /api/staff/queue/qr-hold`) on `402 INSUFFICIENT_WALLET_CREDITS`, and (c) Smooth Drag-and-Drop Queue list wired to `useQueueReorder` + `PATCH /api/staff/queue/reorder`.
 
 ### C. Doctor Clinical Workspace & Full Patient EHR
 - **Patient Header**: Name, DOB/Age, Sex, Blood Group, Phone, Address, Emergency Contact, **Allergy Alert Banner**, Chronic Conditions, Past Surgeries.
@@ -61,7 +62,7 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 - **Zero-Rework Extensible Database**: Schema engineered upfront so future business growth (multi-branch clinics, Razorpay Route split payouts, sponsored search placements, patient family members, emailed Rx tracking, voice AI audit trails, lab attachments, and custom per-clinic settings via `metadata` JSONB) never forces destructive schema rewrites.
 - **Strict 1-Person-Per-Slot Lock**: PostgreSQL `tstzrange` + `btree_gist` `EXCLUDE USING gist` + atomic `HELD` lock + Razorpay idempotency guarantees it is physically impossible for 2 or more people to ever book the same or overlapping slot.
 - **Hardcore Security**: Zero secrets in `NEXT_PUBLIC_*` or git (`.env.local` gitignored and never inspected/printed/modified after user password entry); fail-closed auth, strict server-side `clinicId` tenant scoping + RLS, encrypted PHI columns at rest, HttpOnly + `Secure` + `SameSite=Lax` cookies, strict Zod validation, rate limiting, CSRF/CSP/HSTS headers, and immutable `AuditLog` on every sensitive read/write/payment/slot-lock.
-- **Lightning-Fast Buttery Performance**: Supabase PgBouncer transaction pooling, composite indexes across every hot query path (`clinicId`, `doctorId`, `timeRange`, `status`), edge/static asset caching, minimal round-trips, and smooth GPU-composited UI transitions under heavy parallel load.
+- **Lightning-Fast Buttery Performance**: Supabase PgBouncer transaction pooling, composite indexes across every hot query path (`clinicId`, `doctorId`, `timeRange`, `status`), global reusable **Bloom Filter + 32-Shard LRU Cache + Singleflight Coalescing + Negative Caching** (`src/lib/fast-lookup/`) for sub-millisecond search and uniqueness checks, edge/static asset caching, minimal round-trips, and smooth GPU-composited UI transitions under heavy parallel load.
 
 ---
 

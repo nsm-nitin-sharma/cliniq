@@ -54,14 +54,8 @@ export default function OnboardingPage({
   searchParams: Promise<{ plan?: string | string[]; cycle?: string | string[] }>;
 }) {
   return (
-    <main className="min-h-screen bg-ivory flex items-center justify-center px-4 py-12">
-      <Suspense
-        fallback={
-          <div className="w-full max-w-[640px] h-[520px] rounded-[24px] bg-surface border border-rule animate-pulse" />
-        }
-      >
-        <OnboardingContent searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <Suspense fallback={<div className="min-h-screen bg-ivory" />}>
+      <OnboardingContent searchParams={searchParams} />
+    </Suspense>
   );
 }
