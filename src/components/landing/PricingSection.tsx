@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, X } from "lucide-react";
+import { useLandingViewer } from "@/components/landing/ViewerProvider";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface PricingSectionProps {
-  onOpenDialog: (mode: "google" | "search") => void;
+  onOpenDialog: (
+    mode: "google" | "search",
+    authRole?: AuthRoleIntent
+  ) => void;
 }
 
 export function PricingSection({ onOpenDialog }: PricingSectionProps) {
@@ -130,13 +136,19 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
               </ul>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenDialog("google")}
-              className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
+            <Suspense
+              fallback={
+                <button
+                  type="button"
+                  onClick={() => onOpenDialog("google", "doctor")}
+                  className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
+                >
+                  Start 7-day trial
+                </button>
+              }
             >
-              Start 7-day trial
-            </button>
+              <PricingTrialCTA onOpenDialog={onOpenDialog} />
+            </Suspense>
           </div>
 
           {/* Paid Cliniq Pro */}
@@ -191,13 +203,19 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
               </ul>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenDialog("google")}
-              className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
+            <Suspense
+              fallback={
+                <button
+                  type="button"
+                  onClick={() => onOpenDialog("google", "doctor")}
+                  className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
+                >
+                  Get Cliniq Pro
+                </button>
+              }
             >
-              Get Cliniq Pro
-            </button>
+              <PricingProCTA yearly={yearly} onOpenDialog={onOpenDialog} />
+            </Suspense>
           </div>
         </div>
 
@@ -206,5 +224,102 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
         </p>
       </div>
     </section>
+  );
+}
+
+function PricingTrialCTA({
+  onOpenDialog,
+}: {
+  onOpenDialog: (
+    mode: "google" | "search",
+    authRole?: AuthRoleIntent
+  ) => void;
+}) {
+  const viewer = useLandingViewer();
+  const btnClass =
+    "mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium inline-flex items-center justify-center cliniq-control";
+
+  if (viewer.kind === "patient") {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenDialog("search")}
+        className={btnClass}
+      >
+        Search doctor
+      </button>
+    );
+  }
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <Link href="/onboarding?plan=trial" className={btnClass}>
+        Start 7-day trial
+      </Link>
+    );
+  }
+  if (viewer.kind === "clinic_member") {
+    return (
+      <Link href={viewer.workspacePath} className={btnClass}>
+        Open dashboard
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDialog("google", "doctor")}
+      className={btnClass}
+    >
+      Start 7-day trial
+    </button>
+  );
+}
+
+function PricingProCTA({
+  yearly,
+  onOpenDialog,
+}: {
+  yearly: boolean;
+  onOpenDialog: (
+    mode: "google" | "search",
+    authRole?: AuthRoleIntent
+  ) => void;
+}) {
+  const viewer = useLandingViewer();
+  const btnClass =
+    "mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium inline-flex items-center justify-center cliniq-control";
+
+  if (viewer.kind === "patient") {
+    return (
+      <Link href="/profile" className={btnClass}>
+        Go to profile
+      </Link>
+    );
+  }
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <Link
+        href={`/onboarding?plan=pro&cycle=${yearly ? "yearly" : "monthly"}`}
+        className={btnClass}
+      >
+        Get Cliniq Pro
+      </Link>
+    );
+  }
+  if (viewer.kind === "clinic_member") {
+    return (
+      <Link href={viewer.workspacePath} className={btnClass}>
+        Manage workspace
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDialog("google", "doctor")}
+      className={btnClass}
+    >
+      Get Cliniq Pro
+    </button>
   );
 }

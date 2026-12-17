@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { hashPhone, encryptPhi } from "@/lib/crypto";
@@ -102,9 +103,25 @@ export async function POST(request: Request) {
     const phoneDigest = hashPhone(data.phone);
 
     const created = await prisma.$transaction(async (tx) => {
+      const existingUser = await tx.user.findUnique({
+        where: { id: actor.userId },
+        select: { metadata: true },
+      });
+      const prevMeta =
+        existingUser?.metadata && typeof existingUser.metadata === "object"
+          ? (existingUser.metadata as Record<string, unknown>)
+          : {};
+
       await tx.user.update({
         where: { id: actor.userId },
-        data: { phoneHash: phoneDigest, phoneEncrypted: phoneEnc },
+        data: {
+          phoneHash: phoneDigest,
+          phoneEncrypted: phoneEnc,
+          metadata: {
+            ...prevMeta,
+            accountIntent: "DOCTOR",
+          } as Prisma.InputJsonValue,
+        },
       });
 
       const org = await tx.organization.create({

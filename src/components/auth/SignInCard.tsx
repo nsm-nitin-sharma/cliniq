@@ -4,16 +4,31 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  ArrowLeft,
+  Loader2,
+  ShieldCheck,
+  Stethoscope,
+  UserRound,
+} from "lucide-react";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface SignInCardProps {
-  callbackUrl: string;
+  callbackUrl?: string;
   errorMessage?: string | null;
 }
 
 export function SignInCard({ callbackUrl, errorMessage }: SignInCardProps) {
+  const [authRole, setAuthRole] = useState<AuthRoleIntent>("doctor");
   const [pending, setPending] = useState(false);
   const [localError, setLocalError] = useState<string | null>(errorMessage ?? null);
+  const prefersReducedMotion = useReducedMotion();
+
+  const resolvedRedirect =
+    callbackUrl && callbackUrl !== "/app"
+      ? callbackUrl
+      : `/auth/post-login?intent=${authRole}`;
 
   return (
     <div className="w-full max-w-[440px] rounded-[24px] bg-surface border border-rule astryx-float-shadow p-7 sm:p-8 space-y-6">
@@ -44,9 +59,56 @@ export function SignInCard({ callbackUrl, errorMessage }: SignInCardProps) {
           />
         </h1>
         <p className="text-[14px] text-muted leading-relaxed">
-          Access your clinic dashboard, front-desk queue, or online patient
-          appointments using your verified Google account.
+          {authRole === "doctor"
+            ? "Choose a clinic plan or sign in to your doctor and staff workspace."
+            : "Search verified doctors, book 7-day slots, and manage your visits."}
         </p>
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label="Account role"
+        className="grid grid-cols-2 p-1 rounded-full bg-recessed border border-rule"
+      >
+        {(
+          [
+            { id: "doctor", label: "Doctor / Clinic", Icon: Stethoscope },
+            { id: "patient", label: "Patient", Icon: UserRound },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const selected = authRole === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setAuthRole(id)}
+              className={`relative h-9 rounded-full text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 ${
+                selected ? "text-ink" : "text-muted hover:text-ink"
+              }`}
+            >
+              {selected && (
+                <motion.span
+                  layoutId="cliniq-signin-role-pill"
+                  aria-hidden="true"
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.01 }
+                      : { type: "spring", stiffness: 520, damping: 36 }
+                  }
+                  className="absolute inset-0 rounded-full bg-card-elevated shadow-xs pointer-events-none"
+                />
+              )}
+              <Icon
+                className="h-3.5 w-3.5 relative z-10 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="relative z-10">{label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <button
@@ -57,7 +119,7 @@ export function SignInCard({ callbackUrl, errorMessage }: SignInCardProps) {
           try {
             setPending(true);
             setLocalError(null);
-            await signIn("google", { redirectTo: callbackUrl });
+            await signIn("google", { redirectTo: resolvedRedirect });
           } catch {
             setPending(false);
             setLocalError(
@@ -89,13 +151,19 @@ export function SignInCard({ callbackUrl, errorMessage }: SignInCardProps) {
             />
           </svg>
         )}
-        <span>{pending ? "Connecting to Google..." : "Continue with Google"}</span>
+        <span>
+          {pending
+            ? "Connecting to Google..."
+            : authRole === "doctor"
+              ? "Continue with Google as Doctor"
+              : "Continue with Google as Patient"}
+        </span>
       </button>
 
       {localError && (
         <p
           role="alert"
-          className="rounded-xl border border-rule bg-recessed px-3.5 py-2.5 text-[13px] text-ink"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-ink"
         >
           {localError}
         </p>

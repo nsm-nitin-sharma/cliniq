@@ -10,6 +10,8 @@ const PROTECTED_PREFIXES = [
   "/onboarding",
   "/dashboard",
   "/staff",
+  "/profile",
+  "/bookings",
   "/admin",
 ];
 

@@ -8,9 +8,16 @@ import { Building2, Loader2, Stethoscope } from "lucide-react";
 interface OnboardingFormProps {
   defaultName: string;
   email: string;
+  selectedPlan?: "trial" | "pro";
+  billingCycle?: "yearly" | "monthly";
 }
 
-export function OnboardingForm({ defaultName, email }: OnboardingFormProps) {
+export function OnboardingForm({
+  defaultName,
+  email,
+  selectedPlan = "trial",
+  billingCycle = "yearly",
+}: OnboardingFormProps) {
   const router = useRouter();
   const [roleMode, setRoleMode] = useState<"DOCTOR_ADMIN" | "ADMIN_ONLY">(
     "DOCTOR_ADMIN"
@@ -77,7 +84,9 @@ export function OnboardingForm({ defaultName, email }: OnboardingFormProps) {
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1.5">
           <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-brand">
-            7-day limited trial · No card required
+            {selectedPlan === "pro"
+              ? `Cliniq Pro (${billingCycle}) · Launches workspace on 7-day trial until Phase 3 checkout`
+              : "7-day limited trial · No card required"}
           </p>
           <h1 className="cliniq-heading-face text-[28px] sm:text-[32px] font-bold text-ink leading-tight">
             Set up your clinic workspace

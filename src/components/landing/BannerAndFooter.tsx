@@ -1,9 +1,17 @@
 "use client";
 
+import { Suspense } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { signOut } from "next-auth/react";
+import { useLandingViewer } from "@/components/landing/ViewerProvider";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface BannerAndFooterProps {
-  onOpenDialog: (mode: "google" | "search" | "privacy" | "terms") => void;
+  onOpenDialog: (
+    mode: "google" | "search" | "privacy" | "terms",
+    authRole?: AuthRoleIntent
+  ) => void;
   darkMode: boolean;
 }
 
@@ -79,22 +87,28 @@ export function BannerAndFooter({
               patient records, and voice charting ready in minutes.
             </p>
 
-            <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => onOpenDialog("google")}
-                className="h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control"
-              >
-                Start 7-day trial
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenDialog("search")}
-                className="h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-secondary-pill hover:opacity-90 text-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control"
-              >
-                Find a doctor
-              </button>
-            </div>
+            <Suspense
+              fallback={
+                <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDialog("google", "doctor")}
+                    className="h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control"
+                  >
+                    Start 7-day trial
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDialog("search")}
+                    className="h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-secondary-pill hover:opacity-90 text-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control"
+                  >
+                    Find a doctor
+                  </button>
+                </div>
+              }
+            >
+              <BannerActionArea onOpenDialog={onOpenDialog} />
+            </Suspense>
           </div>
         </div>
       </section>
@@ -175,13 +189,19 @@ export function BannerAndFooter({
             >
               Find a doctor
             </button>
-            <button
-              type="button"
-              onClick={() => onOpenDialog("google")}
-              className="hover:text-ink transition-colors cliniq-control"
+            <Suspense
+              fallback={
+                <button
+                  type="button"
+                  onClick={() => onOpenDialog("google", "doctor")}
+                  className="hover:text-ink transition-colors cliniq-control"
+                >
+                  Google Login
+                </button>
+              }
             >
-              Google Login
-            </button>
+              <FooterAuthSlot onOpenDialog={onOpenDialog} />
+            </Suspense>
           </nav>
 
           <button
@@ -218,5 +238,165 @@ export function BannerAndFooter({
         </div>
       </footer>
     </div>
+  );
+}
+
+function BannerActionArea({
+  onOpenDialog,
+}: {
+  onOpenDialog: (
+    mode: "google" | "search" | "privacy" | "terms",
+    authRole?: AuthRoleIntent
+  ) => void;
+}) {
+  const viewer = useLandingViewer();
+  const primaryClass =
+    "h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control";
+  const secondaryClass =
+    "h-10 sm:h-[38px] w-full sm:w-auto sm:min-w-[164px] px-6 rounded-full bg-secondary-pill hover:opacity-90 text-ink text-[13px] font-medium inline-flex items-center justify-center cliniq-control";
+
+  if (viewer.kind === "patient") {
+    return (
+      <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={() => onOpenDialog("search")}
+          className={primaryClass}
+        >
+          Search doctor
+        </button>
+        <Link href="/profile" className={secondaryClass}>
+          Go to profile
+        </Link>
+      </div>
+    );
+  }
+
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+        <a href="#pricing" className={primaryClass}>
+          Choose a plan
+        </a>
+        <button
+          type="button"
+          onClick={() => onOpenDialog("search")}
+          className={secondaryClass}
+        >
+          Find a doctor
+        </button>
+      </div>
+    );
+  }
+
+  if (viewer.kind === "clinic_member") {
+    return (
+      <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+        <Link href={viewer.workspacePath} className={primaryClass}>
+          Open dashboard
+        </Link>
+        <button
+          type="button"
+          onClick={() => onOpenDialog("search")}
+          className={secondaryClass}
+        >
+          Find a doctor
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-[300px] sm:max-w-none mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+      <button
+        type="button"
+        onClick={() => onOpenDialog("google", "doctor")}
+        className={primaryClass}
+      >
+        Start 7-day trial
+      </button>
+      <button
+        type="button"
+        onClick={() => onOpenDialog("search")}
+        className={secondaryClass}
+      >
+        Find a doctor
+      </button>
+    </div>
+  );
+}
+
+function FooterAuthSlot({
+  onOpenDialog,
+}: {
+  onOpenDialog: (
+    mode: "google" | "search" | "privacy" | "terms",
+    authRole?: AuthRoleIntent
+  ) => void;
+}) {
+  const viewer = useLandingViewer();
+
+  if (viewer.kind === "patient") {
+    return (
+      <>
+        <Link href="/profile" className="hover:text-ink transition-colors">
+          Patient profile
+        </Link>
+        <button
+          type="button"
+          onClick={() => signOut({ redirectTo: "/" })}
+          className="hover:text-ink transition-colors cliniq-control"
+        >
+          Sign out
+        </button>
+      </>
+    );
+  }
+
+  if (viewer.kind === "doctor_no_plan") {
+    return (
+      <>
+        <a href="#pricing" className="hover:text-ink transition-colors">
+          Choose plan
+        </a>
+        <button
+          type="button"
+          onClick={() => signOut({ redirectTo: "/" })}
+          className="hover:text-ink transition-colors cliniq-control"
+        >
+          Sign out
+        </button>
+      </>
+    );
+  }
+
+  if (viewer.kind === "clinic_member") {
+    return (
+      <>
+        <Link
+          href={viewer.workspacePath}
+          className="hover:text-ink transition-colors"
+        >
+          Dashboard
+        </Link>
+        <button
+          type="button"
+          onClick={() => signOut({ redirectTo: "/" })}
+          className="hover:text-ink transition-colors cliniq-control"
+        >
+          Sign out
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenDialog("google", "doctor")}
+      className="hover:text-ink transition-colors cliniq-control"
+    >
+      Google Login
+    </button>
   );
 }

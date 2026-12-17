@@ -21,7 +21,7 @@
 Every tool, service, and library uses open-source or generous free-tier infrastructure:
 
 - **Frontend & PWA**: Next.js (App Router, TypeScript), Tailwind CSS, Motion, Three.js, Astryx + 21st.dev components. Doctor & Staff dashboards are **Chrome-installable PWAs** (`manifest.webmanifest` + Service Worker).
-- **Auth**: Auth.js (NextAuth v5) with **Continue with Google** (Google OAuth) + Email/OTP + RBAC (`SUPER_ADMIN`, `CLINIC_ADMIN`, `DOCTOR`, `RECEPTION_STAFF`, `PATIENT`).
+- **Auth**: Auth.js (NextAuth v5) with **Continue with Google** (with **Doctor / Clinic vs. Patient role selector** in the login modal & `/signin`, smart role-based post-login routing skipping any intermediate chooser, adaptive landing-page CTAs recognizing logged-in Patient / Doctor-no-plan / Active-clinic state, `/profile` full Patient Dashboard, plus Email/OTP) & RBAC (`SUPER_ADMIN`, `CLINIC_ADMIN`, `DOCTOR`, `RECEPTION_STAFF`, `PATIENT`).
 - **Database**: **Supabase (PostgreSQL)** using PgBouncer transaction pooler (`DATABASE_URL`) for high concurrency + direct URL (`DIRECT_URL`) for Prisma migrations, with Row-Level Security (RLS) and `btree_gist`.
 - **Realtime & Background Jobs**: Server-Sent Events (SSE) for live Waiting Room TV & queue updates; PostgreSQL/Upstash free-tier job scheduling for 7-minute payment hold expiry & reminders.
 - **Payments**: **Razorpay Direct** collecting a **fixed platform booking fee (e.g., ₹49–₹99, configured by platform owner)** into one central account at booking time (consultation balance settled at clinic), with `clinic_payout_accounts` and `payment_transfers` tables pre-built for **future Razorpay Route** split payouts.

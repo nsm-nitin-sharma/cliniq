@@ -3,11 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { signIn } from "next-auth/react";
-import { X, Search, Stethoscope, CornerDownLeft, Loader2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  X,
+  Search,
+  Stethoscope,
+  CornerDownLeft,
+  Loader2,
+  UserRound,
+} from "lucide-react";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 interface ClinicDialogProps {
   open: boolean;
   mode: "google" | "search" | "privacy" | "terms";
+  authRole: AuthRoleIntent;
+  onChangeAuthRole: (role: AuthRoleIntent) => void;
   onClose: () => void;
 }
 
@@ -74,12 +85,19 @@ const SAMPLE_DOCTORS = [
   },
 ];
 
-export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
+export function ClinicDialog({
+  open,
+  mode,
+  authRole,
+  onChangeAuthRole,
+  onClose,
+}: ClinicDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [authPending, setAuthPending] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const closeAnimated = async () => {
     const dlg = dialogRef.current;
@@ -368,9 +386,61 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                   />
                 </h1>
                 <p className="text-[14px] text-muted">
-                  Start your 7-day limited clinic trial or sign in as a doctor,
-                  front-desk staff member, or patient with Google.
+                  {authRole === "doctor"
+                    ? "Sign in with Google to choose a clinic plan or enter your doctor & staff workspace."
+                    : "Sign in with Google to search verified doctors, book slots, and manage your visits."}
                 </p>
+              </div>
+
+              {/* Role Selector Pill Switch (Doctor / Clinic vs Patient) */}
+              <div
+                role="radiogroup"
+                aria-label="Account role"
+                className="grid grid-cols-2 p-1 rounded-full bg-recessed border border-rule"
+              >
+                {(
+                  [
+                    {
+                      id: "doctor",
+                      label: "Doctor / Clinic",
+                      Icon: Stethoscope,
+                    },
+                    { id: "patient", label: "Patient", Icon: UserRound },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const selected = authRole === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onChangeAuthRole(id)}
+                      className={`relative h-9 rounded-full text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 ${
+                        selected ? "text-ink" : "text-muted hover:text-ink"
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="cliniq-dialog-role-pill"
+                          aria-hidden="true"
+                          transition={
+                            prefersReducedMotion
+                              ? { duration: 0.01 }
+                              : { type: "spring", stiffness: 520, damping: 36 }
+                          }
+                          className="absolute inset-0 rounded-full bg-card-elevated shadow-xs pointer-events-none"
+                        />
+                      )}
+                      <Icon
+                        className="h-3.5 w-3.5 relative z-10 shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <button
@@ -382,7 +452,9 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                   try {
                     setAuthPending(true);
                     setStatusMessage(null);
-                    await signIn("google", { redirectTo: "/app" });
+                    await signIn("google", {
+                      redirectTo: `/auth/post-login?intent=${authRole}`,
+                    });
                   } catch {
                     setAuthPending(false);
                     setStatusMessage(
@@ -419,7 +491,11 @@ export function ClinicDialog({ open, mode, onClose }: ClinicDialogProps) {
                   </svg>
                 )}
                 <span>
-                  {authPending ? "Connecting to Google..." : "Continue with Google"}
+                  {authPending
+                    ? "Connecting to Google..."
+                    : authRole === "doctor"
+                      ? "Continue with Google as Doctor"
+                      : "Continue with Google as Patient"}
                 </span>
               </button>
 

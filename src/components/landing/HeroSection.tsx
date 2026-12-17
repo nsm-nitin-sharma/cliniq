@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { signOut } from "next-auth/react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowUp, Plus, Lock, Check } from "lucide-react";
+import { useLandingViewer } from "@/components/landing/ViewerProvider";
+import type { AuthRoleIntent } from "@/lib/viewer-types";
 
 export type HeroMood = "ivory" | "sage" | "sunshine" | "obsidian" | "lilac";
 
@@ -16,7 +20,10 @@ const MOOD_ORDER: HeroMood[] = [
 ];
 
 interface HeroSectionProps {
-  onOpenDialog: (mode: "google" | "search" | "privacy" | "terms") => void;
+  onOpenDialog: (
+    mode: "google" | "search" | "privacy" | "terms",
+    authRole?: AuthRoleIntent
+  ) => void;
   mood: HeroMood;
   onChangeMood: (m: HeroMood) => void;
   darkMode: boolean;
@@ -304,42 +311,44 @@ export function HeroSection({
             <span className="font-bold">more with AI doing busywork</span>
           </motion.h1>
 
-          <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.45,
-              delay: 0.1,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
+          <Suspense
+            fallback={
+              <>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDialog("google", "doctor")}
+                    className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.primaryBtn}`}
+                  >
+                    Start 7-day trial
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDialog("search")}
+                    className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.secondaryBtn}`}
+                  >
+                    Find a doctor
+                  </button>
+                </div>
+                <p
+                  className={`mt-3 text-[12px] ${
+                    current.isDarkSlide ? "text-slate-300" : "text-muted"
+                  }`}
+                >
+                  7-day limited trial ·{" "}
+                  <a href="#meet-niko" className="underline underline-offset-2">
+                    Meet Niko
+                  </a>
+                </p>
+              </>
+            }
           >
-            <button
-              type="button"
-              onClick={() => onOpenDialog("google")}
-              className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.primaryBtn}`}
-            >
-              Start 7-day trial
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenDialog("search")}
-              className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.secondaryBtn}`}
-            >
-              Find a doctor
-            </button>
-          </motion.div>
-
-          <p
-            className={`mt-3 text-[12px] ${
-              current.isDarkSlide ? "text-slate-300" : "text-muted"
-            }`}
-          >
-            7-day full clinic trial ·{" "}
-            <a href="#meet-niko" className="underline underline-offset-2">
-              Meet Niko
-            </a>
-          </p>
+            <HeroActionArea
+              current={current}
+              onOpenDialog={onOpenDialog}
+              prefersReducedMotion={Boolean(prefersReducedMotion)}
+            />
+          </Suspense>
         </div>
 
         {/* Taller Astryx-Scale Flanking Product Cards */}
@@ -649,5 +658,137 @@ export function HeroSection({
         </div>
       </div>
     </section>
+  );
+}
+
+function HeroActionArea({
+  current,
+  onOpenDialog,
+  prefersReducedMotion,
+}: {
+  current: MoodSlideStyle;
+  onOpenDialog: (
+    mode: "google" | "search" | "privacy" | "terms",
+    authRole?: AuthRoleIntent
+  ) => void;
+  prefersReducedMotion: boolean;
+}) {
+  const viewer = useLandingViewer();
+  const primaryClass = `h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.primaryBtn}`;
+  const secondaryClass = `h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.secondaryBtn}`;
+  const metaTextClass = current.isDarkSlide ? "text-slate-300" : "text-muted";
+
+  return (
+    <>
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.45,
+          delay: 0.1,
+          ease: [0.22, 1, 0.36, 1],
+        }}
+        className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
+      >
+        {viewer.kind === "patient" ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onOpenDialog("search")}
+              className={primaryClass}
+            >
+              Search doctor
+            </button>
+            <Link href="/profile" className={secondaryClass}>
+              Go to profile
+            </Link>
+          </>
+        ) : viewer.kind === "doctor_no_plan" ? (
+          <>
+            <a href="#pricing" className={primaryClass}>
+              Choose a plan
+            </a>
+            <a href="#workbench" className={secondaryClass}>
+              Explore Cliniq
+            </a>
+          </>
+        ) : viewer.kind === "clinic_member" ? (
+          <>
+            <Link href={viewer.workspacePath} className={primaryClass}>
+              Open dashboard
+            </Link>
+            <button
+              type="button"
+              onClick={() => onOpenDialog("search")}
+              className={secondaryClass}
+            >
+              Find a doctor
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => onOpenDialog("google", "doctor")}
+              className={primaryClass}
+            >
+              Start 7-day trial
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenDialog("search")}
+              className={secondaryClass}
+            >
+              Find a doctor
+            </button>
+          </>
+        )}
+      </motion.div>
+
+      <p className={`mt-3 text-[12px] ${metaTextClass}`}>
+        {viewer.kind === "patient" ? (
+          <>
+            Signed in as {viewer.firstName} (Patient) ·{" "}
+            <button
+              type="button"
+              onClick={() => signOut({ redirectTo: "/" })}
+              className="underline underline-offset-2"
+            >
+              Sign out
+            </button>
+          </>
+        ) : viewer.kind === "doctor_no_plan" ? (
+          <>
+            Signed in as {viewer.firstName} · Pick a plan below to launch your
+            clinic ·{" "}
+            <button
+              type="button"
+              onClick={() => signOut({ redirectTo: "/" })}
+              className="underline underline-offset-2"
+            >
+              Sign out
+            </button>
+          </>
+        ) : viewer.kind === "clinic_member" ? (
+          <>
+            {viewer.clinicName} · Signed in as {viewer.firstName} ·{" "}
+            <button
+              type="button"
+              onClick={() => signOut({ redirectTo: "/" })}
+              className="underline underline-offset-2"
+            >
+              Sign out
+            </button>
+          </>
+        ) : (
+          <>
+            7-day limited trial ·{" "}
+            <a href="#meet-niko" className="underline underline-offset-2">
+              Meet Niko
+            </a>
+          </>
+        )}
+      </p>
+    </>
   );
 }
