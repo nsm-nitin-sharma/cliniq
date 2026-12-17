@@ -1,100 +1,130 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "motion/react";
-import { Check, Sparkles, Shield } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Check, X } from "lucide-react";
 
 interface PricingSectionProps {
-  onOpenAuthModal: (mode: "google" | "demo") => void;
+  onOpenDialog: (mode: "google" | "search") => void;
 }
 
-export function PricingSection({ onOpenAuthModal }: PricingSectionProps) {
+export function PricingSection({ onOpenDialog }: PricingSectionProps) {
   const [yearly, setYearly] = useState(true);
-
-  const proPrice = yearly ? 1199 : 1499;
+  const prefersReducedMotion = useReducedMotion();
+  const proPrice = yearly ? 1999 : 2499;
 
   return (
-    <section id="pricing" className="py-20 sm:py-28 px-4 sm:px-6 bg-white">
-      <div className="max-w-5xl mx-auto">
-        <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#0f766e]">
-            Simple, Transparent Clinic Plans
-          </span>
-          <h2 className="heading-type text-3xl sm:text-5xl font-bold text-[#0f172a]">
-            Start free. Scale when you&apos;re ready.
-          </h2>
-          <p className="text-[#475569] text-sm sm:text-base">
-            Every clinic can launch on the Starter plan for free. Upgrade to
-            Cliniq Pro to unlock Voice AI, Live TV Queue, and full EHR.
-          </p>
+    <section
+      id="pricing"
+      className="bg-surface py-16 sm:py-20 px-6 transition-colors duration-300"
+    >
+      <div className="max-w-[1200px] mx-auto space-y-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-2 text-left">
+            <h2 className="cliniq-heading-face text-[2.1rem] sm:text-[2.65rem] font-bold text-ink">
+              Simple clinic pricing
+            </h2>
+            <p className="text-[15px] text-muted">
+              Start with a 7-day limited-feature trial, then upgrade to Cliniq Pro.
+            </p>
+          </div>
 
-          {/* Billing Cycle Toggle */}
-          <div className="pt-3 flex items-center justify-center gap-3">
-            <div className="inline-flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => setYearly(false)}
-                className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition-all tactile-press ${
-                  !yearly
-                    ? "bg-white text-[#0f172a] shadow-xs"
-                    : "text-[#475569]"
-                }`}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setYearly(true)}
-                className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 tactile-press ${
-                  yearly
-                    ? "bg-white text-[#0f172a] shadow-xs"
-                    : "text-[#475569]"
-                }`}
-              >
-                <span>Yearly</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#0f766e]/10 text-[#0f766e] text-[10px]">
-                  Save 20%
-                </span>
-              </button>
-            </div>
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 rounded-full bg-recessed border border-rule self-start">
+            <button
+              type="button"
+              onClick={() => setYearly(true)}
+              className={`relative px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                yearly ? "text-white" : "text-muted hover:text-ink"
+              }`}
+            >
+              {yearly && (
+                <motion.span
+                  layoutId="cliniq-billing-pill"
+                  aria-hidden="true"
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.01 }
+                      : { type: "spring", stiffness: 500, damping: 36 }
+                  }
+                  className="absolute inset-0 rounded-full bg-brand pointer-events-none"
+                />
+              )}
+              <span className="relative z-10">Yearly (save 20%)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setYearly(false)}
+              className={`relative px-4 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                !yearly ? "text-white" : "text-muted hover:text-ink"
+              }`}
+            >
+              {!yearly && (
+                <motion.span
+                  layoutId="cliniq-billing-pill"
+                  aria-hidden="true"
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.01 }
+                      : { type: "spring", stiffness: 500, damping: 36 }
+                  }
+                  className="absolute inset-0 rounded-full bg-brand pointer-events-none"
+                />
+              )}
+              <span className="relative z-10">Monthly</span>
+            </button>
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6 items-stretch">
-          {/* Free Starter Plan */}
-          <div className="rounded-3xl border border-slate-200 bg-[#f8f9fa] p-7 sm:p-8 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold text-[#0f172a]">
-                  Starter (Free)
+        <div className="grid md:grid-cols-12 gap-6 items-stretch">
+          {/* Free 7-day trial */}
+          <div className="md:col-span-5 rounded-[24px] bg-workbench border border-rule p-8 flex flex-col justify-between transition-colors duration-300">
+            <div className="space-y-5">
+              <div>
+                <h3 className="text-[20px] font-semibold text-ink">
+                  Free trial
                 </h3>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200/70 text-[#475569]">
-                  Limited Trial &amp; Core
-                </span>
+                <p className="text-[14px] text-muted mt-1">
+                  7-day limited-feature trial only. Requires Cliniq Pro afterward.
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-[#475569] mt-2">
-                Ideal for solo doctors testing online booking and shareable
-                links.
-              </p>
 
-              <div className="my-6 flex items-baseline gap-1">
-                <span className="text-4xl font-bold text-[#0f172a] tabular-nums">
+              <div className="flex items-baseline gap-2">
+                <span className="cliniq-heading-face text-[2.75rem] font-bold text-ink tabular-nums">
                   ₹0
                 </span>
-                <span className="text-sm text-[#475569]">/ month</span>
+                <span className="text-[14px] text-muted">for 7 days</span>
               </div>
 
-              <ul className="space-y-3 text-sm text-[#334155]">
+              <ul className="space-y-3 text-[14px] text-ink pt-2">
                 {[
-                  "1 Doctor profile & shareable booking link",
-                  "Up to 30 appointments / month",
-                  "Zero-double-booking slot lock engine",
-                  "Google Login for clinic & patients",
-                  "Basic patient list & appointment status",
-                ].map((feat) => (
-                  <li key={feat} className="flex items-start gap-2.5">
-                    <Check className="h-4 w-4 text-[#0f766e] shrink-0 mt-0.5" />
-                    <span>{feat}</span>
+                  { label: "Limited Cliniq access for 7 days", included: true },
+                  {
+                    label: "Shareable clinic & doctor booking links",
+                    included: true,
+                  },
+                  { label: "Google login & desktop clinic app", included: true },
+                  { label: "Voice Agentic AI copilot: Niko", included: false },
+                ].map((item) => (
+                  <li key={item.label} className="flex items-start gap-2.5">
+                    {item.included ? (
+                      <Check
+                        aria-hidden="true"
+                        className="h-4 w-4 text-brand shrink-0 mt-0.5"
+                        strokeWidth={1.75}
+                      />
+                    ) : (
+                      <X
+                        aria-hidden="true"
+                        className="h-4 w-4 text-muted shrink-0 mt-0.5"
+                        strokeWidth={1.75}
+                      />
+                    )}
+                    <span className={item.included ? undefined : "text-muted"}>
+                      {!item.included && (
+                        <span className="sr-only">Not included: </span>
+                      )}
+                      {item.label}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -102,54 +132,60 @@ export function PricingSection({ onOpenAuthModal }: PricingSectionProps) {
 
             <button
               type="button"
-              onClick={() => onOpenAuthModal("google")}
-              className="mt-8 w-full py-3.5 rounded-2xl bg-white border border-slate-300 hover:border-slate-400 text-[#0f172a] font-semibold text-sm shadow-xs tactile-press"
+              onClick={() => onOpenDialog("google")}
+              className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
             >
-              Start Free with Google
+              Start 7-day trial
             </button>
           </div>
 
-          {/* Paid Pro Plan */}
-          <motion.div
-            whileHover={{ y: -2 }}
-            transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-            className="rounded-3xl bg-[#0b0f14] text-white p-7 sm:p-8 flex flex-col justify-between relative overflow-hidden border border-teal-500/30 shadow-2xl"
-          >
-            <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#0f766e]/25 blur-3xl pointer-events-none" />
-
-            <div>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+          {/* Paid Cliniq Pro */}
+          <div className="md:col-span-7 rounded-[24px] bg-ice border border-rule p-8 flex flex-col justify-between transition-colors duration-300">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[20px] font-semibold text-ink">
                   Cliniq Pro
                 </h3>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30">
-                  <Sparkles className="h-3 w-3" />
-                  Full Enterprise Suite
+                <span className="px-3 py-1 rounded-full bg-card-elevated text-brand text-[12px] font-semibold">
+                  Up to 3 doctors and 1 staff
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-400 mt-2">
-                Everything a modern clinic needs to run on autopilot.
-              </p>
 
-              <div className="my-6 flex items-baseline gap-1.5">
-                <span className="text-4xl font-bold text-white tabular-nums">
-                  ₹{proPrice.toLocaleString("en-IN")}
+              <div className="flex items-baseline gap-2">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={proPrice}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="cliniq-heading-face text-[2.75rem] font-bold text-ink tabular-nums inline-block"
+                  >
+                    ₹{proPrice.toLocaleString("en-IN")}
+                  </motion.span>
+                </AnimatePresence>
+                <span className="text-[14px] text-muted">
+                  / month {yearly ? "billed yearly" : "billed monthly"}
                 </span>
-                <span className="text-sm text-slate-400">/ month</span>
               </div>
 
-              <ul className="space-y-3 text-sm text-slate-200">
+              <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-[14px] text-ink pt-2">
                 {[
-                  "Unlimited appointments & custom service durations",
-                  "Voice Agentic AI Copilot (Patient-scoped + Global)",
-                  "Live Waiting Room TV Display & Mobile Tracker",
-                  "Full Patient EHR: Vitals, Meds, Dosage History & Rx PDF",
-                  "Multi-Staff RBAC & Chrome Installable PWA App",
-                  "Razorpay payment collection & Google Reviews sync",
-                ].map((feat) => (
-                  <li key={feat} className="flex items-start gap-2.5">
-                    <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                    <span>{feat}</span>
+                  "Unlimited bookings & durations",
+                  "Voice Agentic AI copilot: Niko",
+                  "Live waiting room TV display",
+                  "Full EHR, dosages & Rx PDFs",
+                  "Send prescription directly to patients by mail",
+                  "Separate controls for doctors & front desk",
+                  "Google Reviews profile sync",
+                  "Full control over data",
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check
+                      className="h-4 w-4 text-brand shrink-0 mt-0.5"
+                      strokeWidth={1.75}
+                    />
+                    <span>{item}</span>
                   </li>
                 ))}
               </ul>
@@ -157,14 +193,17 @@ export function PricingSection({ onOpenAuthModal }: PricingSectionProps) {
 
             <button
               type="button"
-              onClick={() => onOpenAuthModal("google")}
-              className="mt-8 w-full py-3.5 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm shadow-lg shadow-teal-950/50 flex items-center justify-center gap-2 tactile-press"
+              onClick={() => onOpenDialog("google")}
+              className="mt-8 h-10 w-full rounded-full bg-pill hover:opacity-90 text-pill-ink text-[13.5px] font-medium cliniq-control"
             >
-              <Shield className="h-4 w-4" />
-              <span>Enroll Clinic in Pro</span>
+              Get Cliniq Pro
             </button>
-          </motion.div>
+          </div>
         </div>
+
+        <p className="text-[13px] text-muted">
+          Patients pay a fixed platform booking fee to lock their slot.
+        </p>
       </div>
     </section>
   );

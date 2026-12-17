@@ -1,148 +1,443 @@
+/* Hallmark · custom · idea: "Astryx-inspired #F8F4ED warm canvas with #225BFF CLINIQ wordmark, soft atmospheric radial glow, floating cards flanking transparent Niko, #E8F0FE ice-blue bento grid, and #0F1115 pill CTAs" · vibe: "established, airy, luminous, precision medical brand" · posture: committed · nav: logo mark only left, quiet center links, search/theme/black pill right · footer: Astryx 2-row enterprise footer · hero: centered wordmark + headline + black CTAs + floating left/right product cards + Niko + curved white sheet */
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f8f9fa;
-  --bg-surface: #ffffff;
-  --bg-recessed: #f1f3f5;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-tertiary: #64748b;
+  color-scheme: light;
+  --cliniq-ivory: #f8f4ed;
+  --cliniq-sage: #f0f3e8;
+  --cliniq-sage-ink: #485425;
+  --cliniq-sage-cta: #2e3a14;
+  --cliniq-sage-secondary: #dfe5d3;
+  --cliniq-sage-badge-bg: #cee0a8;
+  --cliniq-sunshine: #faf5dc;
+  --cliniq-sunshine-secondary: #ebe5ca;
+  --cliniq-obsidian: #121417;
+  --cliniq-obsidian-card: #1a1e25;
+  --cliniq-obsidian-card-alt: #232832;
+  --cliniq-obsidian-cta: #e8ecf0;
+  --cliniq-lilac: #cfd5fc;
+  --cliniq-lilac-ink: #271d17;
+  --cliniq-lilac-cta: #1f1812;
+  --cliniq-lilac-secondary: #bec5f2;
+  --cliniq-lilac-badge-bg: #c8e47e;
+  --cliniq-dark-hero-base: #131417;
+  --cliniq-dark-hero-sage: #141911;
+  --cliniq-dark-hero-warm: #251d13;
+  --cliniq-dark-hero-obsidian: #111317;
+  --cliniq-dark-hero-lilac: #141622;
+  --cliniq-dark-card-base: #1e2128;
+  --cliniq-dark-card-sage: #1c2118;
+  --cliniq-dark-card-warm: #2f2519;
+  --cliniq-dark-card-lilac: #1d2133;
+  --cliniq-dark-card-alt: #282c36;
+  --cliniq-dark-sage-accent: #c3d4ac;
+  --cliniq-dark-warm-accent: #f3e285;
+  --cliniq-surface: #ffffff;
+  --cliniq-card-elevated: #ffffff;
+  --cliniq-recessed: #eae5dc;
+  --cliniq-ice: #ebf1fe;
+  --cliniq-bento-pill: #d4e3ff;
+  --cliniq-ink: #111318;
+  --cliniq-ink-muted: #525866;
+  --cliniq-rule: rgba(17, 19, 24, 0.09);
+  --cliniq-blue: #225bff;
+  --cliniq-blue-hover: #1847d6;
+  --cliniq-dark-blue: #93c5fd;
+  --cliniq-tv-live: #34d399;
+  --glow-niko-stage: rgba(34, 91, 255, 0.1);
+  --cliniq-black: #0f1115;
+  --cliniq-black-hover: #232730;
+  --cliniq-pill: #0f1115;
+  --cliniq-pill-hover: #232730;
+  --cliniq-pill-ink: #f8f4ed;
+  --cliniq-secondary-pill: #e5e1d8;
+  --cliniq-banner: #f8f4ed;
+  --cliniq-workbench: #f8f4ed;
+  --cliniq-tv: #0c0f16;
+  --cliniq-dark: #111317;
+  --cliniq-dark-ivory: #121316;
+  --cliniq-dark-surface: #191b20;
+  --cliniq-dark-card-elevated: #20232a;
+  --cliniq-dark-recessed: #262932;
+  --cliniq-dark-ice: #17223b;
+  --cliniq-dark-bento-pill: #233256;
+  --cliniq-dark-ink: #f3f5f8;
+  --cliniq-dark-ink-muted: #9ca3af;
+  --cliniq-dark-rule: rgba(255, 255, 255, 0.1);
+  --cliniq-dark-pill: #e8ecf0;
+  --cliniq-dark-pill-hover: #ffffff;
+  --cliniq-dark-pill-ink: #111318;
+  --cliniq-dark-secondary-pill: #2b2f38;
+  --cliniq-dark-banner: #111316;
+  --cliniq-dark-nav-glass: rgba(18, 20, 24, 0.68);
+  --cliniq-dark-shadow: rgba(0, 0, 0, 0.44);
+  --cliniq-dark-scrim: rgba(0, 0, 0, 0.64);
+  --cliniq-ok: #059669;
+  --cliniq-hold: #d97706;
+  --cliniq-alert: #dc2626;
+  --cliniq-badge-green-bg: #d9edd4;
+  --cliniq-badge-green-ink: #1d4e2a;
+  --cliniq-nav-glass: rgba(255, 255, 255, 0.68);
+  --cliniq-nav-glass-hero: rgba(248, 244, 237, 0.66);
+  --cliniq-nav-glass-border: rgba(17, 19, 24, 0.08);
+  --glow-peach: rgba(253, 219, 192, 0.68);
+  --glow-lavender: rgba(218, 224, 255, 0.72);
+  --glow-rose: rgba(246, 215, 226, 0.55);
+  --glow-sage-a: rgba(203, 232, 198, 0.72);
+  --glow-sage-b: rgba(232, 240, 200, 0.72);
+  --glow-sun-a: rgba(254, 230, 168, 0.75);
+  --glow-sun-b: rgba(214, 230, 255, 0.7);
+  --glow-obsidian-a: rgba(28, 78, 86, 0.52);
+  --glow-obsidian-b: rgba(34, 91, 255, 0.24);
+  --glow-lilac-a: rgba(205, 228, 255, 0.78);
+  --glow-lilac-b: rgba(248, 244, 237, 0.72);
+  --glow-dark-ivory-a: rgba(251, 189, 108, 0.22);
+  --glow-dark-ivory-b: rgba(34, 91, 255, 0.22);
+  --glow-dark-sage-a: rgba(130, 178, 96, 0.22);
+  --glow-dark-sage-b: rgba(195, 212, 172, 0.14);
+  --glow-dark-warm-a: rgba(243, 212, 104, 0.24);
+  --glow-dark-warm-b: rgba(110, 152, 232, 0.14);
+  --glow-dark-lilac-a: rgba(154, 170, 255, 0.24);
+  --glow-dark-lilac-b: rgba(210, 190, 240, 0.14);
+  --shadow-card: rgba(17, 19, 24, 0.09);
+  --shadow-sheet: rgba(17, 19, 24, 0.07);
+  --shadow-ground: rgba(17, 19, 24, 0.14);
+  --nav-hover-light: rgba(17, 19, 24, 0.07);
+  --nav-hover-dark: rgba(255, 255, 255, 0.14);
+  --backdrop-clear: rgba(17, 19, 24, 0);
+  --backdrop-scrim: rgba(17, 19, 24, 0.44);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --font-sans: var(--font-body), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
 
-  --brand-teal: #0f766e;
-  --brand-teal-hover: #115e59;
-  --brand-teal-soft: #ccfbf1;
-  --accent-cobalt: #1d4ed8;
-  --accent-amber: #d97706;
-  --accent-crimson: #dc2626;
-  --accent-emerald: #059669;
-
-  --glass-light: rgba(255, 255, 255, 0.72);
-  --glass-border-light: rgba(255, 255, 255, 0.6);
-  --glass-dark: rgba(15, 23, 42, 0.76);
-  --glass-border-dark: rgba(255, 255, 255, 0.12);
+:root.dark {
+  color-scheme: dark;
+  --cliniq-ivory: var(--cliniq-dark-ivory);
+  --cliniq-surface: var(--cliniq-dark-surface);
+  --cliniq-card-elevated: var(--cliniq-dark-card-elevated);
+  --cliniq-recessed: var(--cliniq-dark-recessed);
+  --cliniq-ice: var(--cliniq-dark-ice);
+  --cliniq-bento-pill: var(--cliniq-dark-bento-pill);
+  --cliniq-ink: var(--cliniq-dark-ink);
+  --cliniq-ink-muted: var(--cliniq-dark-ink-muted);
+  --cliniq-rule: var(--cliniq-dark-rule);
+  --cliniq-pill: var(--cliniq-dark-pill);
+  --cliniq-pill-hover: var(--cliniq-dark-pill-hover);
+  --cliniq-pill-ink: var(--cliniq-dark-pill-ink);
+  --cliniq-secondary-pill: var(--cliniq-dark-secondary-pill);
+  --cliniq-banner: var(--cliniq-dark-banner);
+  --cliniq-workbench: var(--cliniq-dark-ivory);
+  --cliniq-nav-glass: var(--cliniq-dark-nav-glass);
+  --cliniq-nav-glass-hero: var(--cliniq-dark-nav-glass);
+  --cliniq-nav-glass-border: var(--cliniq-dark-rule);
+  --shadow-card: var(--cliniq-dark-shadow);
+  --shadow-sheet: var(--cliniq-dark-shadow);
+  --shadow-ground: var(--cliniq-dark-shadow);
+  --backdrop-scrim: var(--cliniq-dark-scrim);
 }
 
 @theme inline {
-  --color-background: var(--bg-canvas);
-  --color-foreground: var(--ink-primary);
-  --color-teal-brand: var(--brand-teal);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-background: var(--cliniq-ivory);
+  --color-foreground: var(--cliniq-ink);
+  --color-ivory: var(--cliniq-ivory);
+  --color-surface: var(--cliniq-surface);
+  --color-card-elevated: var(--cliniq-card-elevated);
+  --color-recessed: var(--cliniq-recessed);
+  --color-ice: var(--cliniq-ice);
+  --color-bento-pill: var(--cliniq-bento-pill);
+  --color-ink: var(--cliniq-ink);
+  --color-muted: var(--cliniq-ink-muted);
+  --color-brand: var(--cliniq-blue);
+  --color-hold: var(--cliniq-hold);
+  --color-alert: var(--cliniq-alert);
+  --color-tv: var(--cliniq-tv);
+  --color-pill: var(--cliniq-pill);
+  --color-pill-ink: var(--cliniq-pill-ink);
+  --color-secondary-pill: var(--cliniq-secondary-pill);
+  --color-banner: var(--cliniq-banner);
+  --color-workbench: var(--cliniq-workbench);
+  --color-rule: var(--cliniq-rule);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+html,
+body {
+  background-color: var(--cliniq-surface);
+  color: var(--cliniq-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
 }
 
 html {
   scroll-behavior: smooth;
-  font-size: 16px;
+  scroll-padding-top: 84px;
 }
 
-body {
-  background: var(--bg-canvas);
-  color: var(--ink-primary);
-  font-family: var(--font-sans);
-  line-height: 1.5;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* Transparent track with black handle in light mode and white handle in dark mode */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
 }
 
-/* Apple Design: Optical tracking for display headlines */
-.display-type {
-  letter-spacing: -0.03em;
-  line-height: 1.04;
-  font-optical-sizing: auto;
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.heading-type {
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+::-webkit-scrollbar-thumb {
+  background-color: var(--cliniq-pill);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--cliniq-pill-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cliniq-pill) transparent;
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  a[href],
+  summary {
+    cursor: pointer;
+  }
+}
+
+.cliniq-heading-face {
+  font-family: var(--font-display), var(--font-sans);
+  letter-spacing: -0.028em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.cliniq-body {
+  text-wrap: pretty;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Apple Design: Instant pointer-down feedback */
-.tactile-press {
-  transition: transform 100ms ease-out, background-color 150ms ease, box-shadow 150ms ease;
-  will-change: transform;
+.cliniq-control {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease-out);
 }
 
-.tactile-press:active {
-  transform: scale(0.965);
+.cliniq-control:active {
+  transform: scale(0.97);
 }
 
-/* Apple Design: Translucent layered materials */
-.glass-nav {
-  background: var(--glass-light);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-border-light);
-  box-shadow:
-    0 8px 32px -8px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+.cliniq-control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.glass-card {
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  box-shadow:
-    0 12px 36px -12px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--cliniq-blue);
+  outline-offset: 3px;
 }
 
-.glass-dark {
-  background: rgba(17, 24, 39, 0.78);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 24px 60px -15px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+.cliniq-search-input:focus,
+.cliniq-search-input:focus-visible {
+  outline: none;
 }
 
-/* Scroll edge fade mask */
-.scroll-fade-x {
-  mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent);
+.cliniq-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-/* Subtle ambient porcelain mesh */
-.porcelain-mesh {
-  background-image:
-    radial-gradient(at 15% 10%, rgba(15, 118, 110, 0.08) 0px, transparent 50%),
-    radial-gradient(at 85% 15%, rgba(29, 78, 216, 0.06) 0px, transparent 45%),
-    radial-gradient(at 50% 80%, rgba(20, 184, 166, 0.05) 0px, transparent 55%);
+/* Astryx-style multi-radial atmospheric hero glow */
+.astryx-hero-glow-ivory {
+  background:
+    radial-gradient(60% 55% at 22% 92%, var(--glow-peach) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-lavender) 0%, transparent 72%),
+    radial-gradient(45% 45% at 50% 88%, var(--glow-rose) 0%, transparent 70%);
 }
 
-/* Apple Design: Accessibility overrides */
+.astryx-hero-glow-sage {
+  background:
+    radial-gradient(60% 55% at 24% 92%, var(--glow-sage-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-sage-b) 0%, transparent 72%);
+}
+
+.astryx-hero-glow-sunshine {
+  background:
+    radial-gradient(60% 55% at 24% 92%, var(--glow-sun-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-sun-b) 0%, transparent 72%);
+}
+
+.astryx-hero-glow-obsidian {
+  background:
+    radial-gradient(55% 55% at 28% 90%, var(--glow-obsidian-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 75% 90%, var(--glow-obsidian-b) 0%, transparent 72%);
+}
+
+.astryx-hero-glow-lilac {
+  background:
+    radial-gradient(60% 55% at 25% 92%, var(--glow-lilac-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-lilac-b) 0%, transparent 72%);
+}
+
+.astryx-float-shadow {
+  box-shadow: 0 18px 44px -14px var(--shadow-card);
+}
+
+.astryx-sheet-shadow {
+  box-shadow: 0 -18px 48px -12px var(--shadow-sheet);
+}
+
+.niko-floor-shadow {
+  background: radial-gradient(ellipse at center, var(--shadow-ground) 0%, transparent 72%);
+}
+
+.niko-stage-halo {
+  background: radial-gradient(circle at 50% 48%, var(--glow-niko-stage) 0%, transparent 68%);
+}
+
+/* Astryx theme mood surfaces, dark mode glows & frosted header classes */
+.hero-surface-ivory { background-color: var(--cliniq-ivory); }
+.hero-surface-sage { background-color: var(--cliniq-sage); }
+.hero-surface-sunshine { background-color: var(--cliniq-sunshine); }
+.hero-surface-obsidian {
+  background-color: var(--cliniq-obsidian);
+  color: var(--cliniq-surface);
+}
+.hero-surface-lilac { background-color: var(--cliniq-lilac); }
+
+.dark .hero-surface-ivory { background-color: var(--cliniq-dark-hero-base); color: var(--cliniq-ink); }
+.dark .hero-surface-sage { background-color: var(--cliniq-dark-hero-sage); color: var(--cliniq-ink); }
+.dark .hero-surface-sunshine { background-color: var(--cliniq-dark-hero-warm); color: var(--cliniq-ink); }
+.dark .hero-surface-obsidian { background-color: var(--cliniq-dark-hero-obsidian); color: var(--cliniq-ink); }
+.dark .hero-surface-lilac { background-color: var(--cliniq-dark-hero-lilac); color: var(--cliniq-ink); }
+
+.dark .astryx-hero-glow-ivory {
+  background:
+    radial-gradient(60% 55% at 22% 92%, var(--glow-dark-ivory-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-dark-ivory-b) 0%, transparent 72%);
+}
+.dark .astryx-hero-glow-sage {
+  background:
+    radial-gradient(60% 55% at 24% 92%, var(--glow-dark-sage-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-dark-sage-b) 0%, transparent 72%);
+}
+.dark .astryx-hero-glow-sunshine {
+  background:
+    radial-gradient(60% 55% at 24% 92%, var(--glow-dark-warm-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-dark-warm-b) 0%, transparent 72%);
+}
+.dark .astryx-hero-glow-lilac {
+  background:
+    radial-gradient(60% 55% at 25% 92%, var(--glow-dark-lilac-a) 0%, transparent 72%),
+    radial-gradient(55% 55% at 78% 92%, var(--glow-dark-lilac-b) 0%, transparent 72%);
+}
+
+.astryx-nav-glass {
+  background-color: var(--cliniq-nav-glass);
+}
+
+.astryx-nav-glass-hero {
+  background-color: var(--cliniq-nav-glass-hero);
+}
+
+.nav-pill-hover-light { background-color: var(--nav-hover-light); }
+.nav-pill-hover-dark { background-color: var(--nav-hover-dark); }
+
+/* Modern Web Guidance: Native <dialog> Top Layer Animations */
+dialog.cliniq-modal {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--cliniq-rule);
+  border-radius: 18px;
+  background-color: var(--cliniq-surface);
+  color: var(--cliniq-ink);
+  max-width: min(560px, calc(100vw - 2rem));
+  width: 100%;
+  box-shadow: 0 24px 64px -16px var(--shadow-card);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.cliniq-modal {
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+dialog.cliniq-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.cliniq-modal::backdrop {
+  background-color: var(--backdrop-clear);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+dialog.cliniq-modal[open]:where(:not([data-closing])) {
+  opacity: 1;
+  @starting-style {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+    @starting-style {
+      transform: translateY(8px) scale(0.96);
+    }
+  }
+}
+
+dialog.cliniq-modal[open]:where(:not([data-closing]))::backdrop {
+  background-color: var(--backdrop-scrim);
+  @starting-style {
+    background-color: var(--backdrop-clear);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .tactile-press:active {
+  .cliniq-control:active {
     transform: none;
   }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .glass-nav,
-  .glass-card {
-    background: #ffffff;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  dialog.cliniq-modal,
+  dialog.cliniq-modal::backdrop {
+    transition-duration: 0.1s;
+    transform: none;
   }
-  .glass-dark {
-    background: #0b0f14;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-@media (prefers-contrast: more) {
-  .glass-nav,
-  .glass-card {
-    background: #ffffff;
-    border: 1.5px solid #0f172a;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

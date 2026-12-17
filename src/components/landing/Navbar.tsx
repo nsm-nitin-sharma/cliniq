@@ -1,123 +1,391 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "motion/react";
-import { Search, Sparkles, MonitorSmartphone, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Image from "next/image";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Moon, Search, Sun } from "lucide-react";
+import type { HeroMood } from "@/components/landing/HeroSection";
 
 interface NavbarProps {
-  onOpenAuthModal: (mode: "google" | "demo") => void;
+  onOpenDialog: (mode: "google" | "search" | "privacy" | "terms") => void;
+  heroMood: HeroMood;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
 }
 
-export function Navbar({ onOpenAuthModal }: NavbarProps) {
-  const [hoveredNav, setHoveredNav] = useState<string | null>(null);
+const LINKS = [
+  { id: "meet-niko", label: "Meet Niko", href: "#meet-niko" },
+  { id: "platform", label: "Platform", href: "#platform" },
+  { id: "workbench", label: "Inside Cliniq", href: "#workbench" },
+  { id: "pricing", label: "Pricing", href: "#pricing" },
+];
 
-  const navItems = [
-    { label: "Booking Engine", href: "#booking-engine" },
-    { label: "Voice AI", href: "#voice-ai" },
-    { label: "Live Queue TV", href: "#features" },
-    { label: "Pricing", href: "#pricing" },
-  ];
+export function Navbar({
+  onOpenDialog,
+  heroMood,
+  darkMode,
+  onToggleDarkMode,
+}: NavbarProps) {
+  const [activeId, setActiveId] = useState("meet-niko");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [heroCovered, setHeroCovered] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const onScroll = () => {
+      const sheet = document.getElementById("meet-niko");
+      if (sheet) {
+        setHeroCovered(sheet.getBoundingClientRect().top <= 52);
+      }
+
+      for (let i = LINKS.length - 1; i >= 0; i--) {
+        const el = document.getElementById(LINKS[i].id);
+        if (el && el.getBoundingClientRect().top <= 180) {
+          setActiveId(LINKS[i].id);
+          break;
+        }
+      }
+    };
+
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const isDarkHeroSurface = darkMode || (!heroCovered && heroMood === "obsidian");
+
+  const headerSurface = heroCovered
+    ? "astryx-nav-glass backdrop-blur-xl text-ink"
+    : `bg-transparent ${isDarkHeroSurface ? "text-white" : "text-ink"}`;
 
   return (
-    <header className="fixed top-4 inset-x-0 z-50 px-4 sm:px-6 flex justify-center pointer-events-none">
-      <motion.nav
-        initial={{ y: -24, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", bounce: 0, duration: 0.45 }}
-        className="pointer-events-auto glass-nav w-full max-w-6xl rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-4"
-      >
-        {/* Brand */}
+    <header
+      className={`fixed top-0 inset-x-0 z-40 h-13 transition-colors duration-300 ${headerSurface}`}
+    >
+      <div className="relative w-full h-full px-4 sm:px-6 flex items-center justify-between">
+        {/* Far Left: Logo mark ONLY */}
         <a
           href="#"
-          className="flex items-center gap-2.5 group tactile-press shrink-0"
+          aria-label="Cliniq home"
+          onClick={(e) => {
+            e.preventDefault();
+            window.scrollTo({
+              top: 0,
+              behavior: prefersReducedMotion ? "auto" : "smooth",
+            });
+          }}
+          className="inline-flex items-center justify-center shrink-0 cliniq-control"
         >
-          <div className="h-9 w-9 rounded-xl bg-[#0f766e] flex items-center justify-center shadow-sm shadow-teal-900/20 relative overflow-hidden">
-            <span className="text-white font-bold text-lg tracking-tight">
-              Q
-            </span>
-            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#5eead4] animate-pulse" />
-          </div>
-          <div className="flex flex-col leading-none">
-            <span className="font-semibold text-[15px] tracking-tight text-[#0f172a]">
-              Cliniq
-            </span>
-            <span className="text-[10px] font-medium text-[#0f766e] tracking-wide uppercase">
-              Clinic OS
-            </span>
-          </div>
+          <Image
+            src="/brand/cliniq-logo.png"
+            alt="Cliniq"
+            width={26}
+            height={26}
+            priority
+            className="h-6.5 w-6.5 object-contain"
+          />
         </a>
 
-        {/* Center Nav Links */}
-        <div
-          className="hidden md:flex items-center gap-1"
-          onMouseLeave={() => setHoveredNav(null)}
+        {/* True horizontally centered nav links with Astryx sliding hover pill */}
+        <nav
+          aria-label="Primary"
+          className="hidden md:block md:absolute md:left-1/2 md:-translate-x-1/2"
         >
-          {navItems.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onMouseEnter={() => setHoveredNav(item.href)}
-              className="relative px-3.5 py-1.5 text-sm font-medium text-[#475569] hover:text-[#0f172a] transition-colors rounded-xl"
-            >
-              {hoveredNav === item.href && (
-                <motion.span
-                  layoutId="nav-pill"
-                  transition={{ type: "spring", bounce: 0.15, duration: 0.32 }}
-                  className="absolute inset-0 bg-slate-900/[0.05] rounded-xl -z-10"
-                />
-              )}
-              {item.label}
-            </a>
-          ))}
-        </div>
-
-        {/* Right Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenAuthModal("demo")}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-[#475569] hover:text-[#0f172a] hover:bg-slate-900/[0.04] transition-colors tactile-press"
+          <ul
+            onMouseLeave={() => setHoveredId(null)}
+            className="flex items-center gap-1"
           >
-            <Search className="h-3.5 w-3.5 text-[#0f766e]" />
-            Find Doctor
-          </button>
+            {LINKS.map((link) => {
+              const active = heroCovered && activeId === link.id;
+              const isHovered = hoveredId === link.id;
 
-          <button
-            type="button"
-            onClick={() => onOpenAuthModal("google")}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-[#0f172a] bg-white border border-slate-200/80 hover:border-slate-300 shadow-xs tactile-press"
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span className="hidden sm:inline">Google Login</span>
-          </button>
+              return (
+                <li key={link.id}>
+                  <a
+                    href={link.href}
+                    aria-current={active ? "page" : undefined}
+                    onMouseEnter={() => setHoveredId(link.id)}
+                    onFocus={() => setHoveredId(link.id)}
+                    onBlur={() => setHoveredId(null)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setActiveId(link.id);
+                      document.getElementById(link.id)?.scrollIntoView({
+                        behavior: prefersReducedMotion ? "auto" : "smooth",
+                        block: "start",
+                      });
+                    }}
+                    className={`relative px-3.5 py-1 rounded-full text-[13px] font-medium inline-flex items-center justify-center transition-colors duration-150 ${
+                      isDarkHeroSurface
+                        ? isHovered || active
+                          ? "text-white"
+                          : "text-slate-300 hover:text-white"
+                        : isHovered || active
+                          ? "text-ink"
+                          : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {isHovered && (
+                      <motion.span
+                        layoutId="cliniq-nav-pill"
+                        aria-hidden="true"
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0.01 }
+                            : {
+                                type: "spring",
+                                stiffness: 520,
+                                damping: 38,
+                                mass: 0.55,
+                              }
+                        }
+                        className={`absolute inset-0 rounded-full pointer-events-none ${
+                          isDarkHeroSurface
+                            ? "nav-pill-hover-dark"
+                            : "nav-pill-hover-light"
+                        }`}
+                      />
+                    )}
+                    <span className="relative z-10">{link.label}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
-          <a
-            href="#pricing"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#0f766e] hover:bg-[#115e59] shadow-sm shadow-teal-900/20 tactile-press"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Start Free</span>
-            <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" />
-          </a>
-        </div>
-      </motion.nav>
+        {/* Right: Search icon + Dark Mode Toggle + Start free pill */}
+        <NavbarActions
+          onOpenSearch={() => onOpenDialog("search")}
+          onOpenAuth={() => onOpenDialog("google")}
+          darkMode={darkMode}
+          onToggleDarkMode={onToggleDarkMode}
+          isDarkHeroSurface={isDarkHeroSurface}
+          prefersReducedMotion={Boolean(prefersReducedMotion)}
+        />
+      </div>
     </header>
+  );
+}
+
+interface NavbarActionsProps {
+  onOpenSearch: () => void;
+  onOpenAuth: () => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
+  isDarkHeroSurface: boolean;
+  prefersReducedMotion: boolean;
+}
+
+function NavbarActions({
+  onOpenSearch,
+  onOpenAuth,
+  darkMode,
+  onToggleDarkMode,
+  isDarkHeroSurface,
+  prefersReducedMotion,
+}: NavbarActionsProps) {
+  const lastClosedAtRef = useRef(0);
+  const canInstantOpen = () => Date.now() - lastClosedAtRef.current < 320;
+  const markClosed = () => {
+    lastClosedAtRef.current = Date.now();
+  };
+
+  return (
+    <div className="flex items-center gap-1.5 shrink-0">
+      <IconTooltipButton
+        label="Search doctor"
+        onClick={onOpenSearch}
+        dismissOnClick
+        isDarkHeroSurface={isDarkHeroSurface}
+        prefersReducedMotion={prefersReducedMotion}
+        canInstantOpen={canInstantOpen}
+        onTooltipClose={markClosed}
+      >
+        <Search className="h-4 w-4" strokeWidth={1.85} />
+      </IconTooltipButton>
+
+      <IconTooltipButton
+        label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+        onClick={onToggleDarkMode}
+        ariaPressed={darkMode}
+        isDarkHeroSurface={isDarkHeroSurface}
+        prefersReducedMotion={prefersReducedMotion}
+        canInstantOpen={canInstantOpen}
+        onTooltipClose={markClosed}
+      >
+        {darkMode ? (
+          <Sun className="h-4 w-4" strokeWidth={1.85} />
+        ) : (
+          <Moon className="h-4 w-4" strokeWidth={1.85} />
+        )}
+      </IconTooltipButton>
+
+      <button
+        type="button"
+        onClick={onOpenAuth}
+        className={`ml-1 h-[31px] px-4 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center cliniq-control ${
+          isDarkHeroSurface
+            ? "bg-[var(--cliniq-obsidian-cta)] text-[var(--cliniq-black)] hover:bg-white"
+            : "bg-pill text-pill-ink hover:opacity-90"
+        }`}
+      >
+        Start free
+      </button>
+    </div>
+  );
+}
+
+interface IconTooltipButtonProps {
+  label: string;
+  onClick: () => void;
+  ariaPressed?: boolean;
+  dismissOnClick?: boolean;
+  isDarkHeroSurface: boolean;
+  prefersReducedMotion: boolean;
+  canInstantOpen: () => boolean;
+  onTooltipClose: () => void;
+  children: ReactNode;
+}
+
+function IconTooltipButton({
+  label,
+  onClick,
+  ariaPressed,
+  dismissOnClick = false,
+  isDarkHeroSurface,
+  prefersReducedMotion,
+  canInstantOpen,
+  onTooltipClose,
+  children,
+}: IconTooltipButtonProps) {
+  const [open, setOpen] = useState(false);
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearTimers = () => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current);
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        clearTimers();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  const scheduleOpen = () => {
+    clearTimers();
+    if (canInstantOpen()) {
+      setOpen(true);
+      return;
+    }
+    openTimerRef.current = window.setTimeout(() => {
+      setOpen(true);
+    }, 90);
+  };
+
+  const scheduleClose = () => {
+    clearTimers();
+    closeTimerRef.current = window.setTimeout(() => {
+      onTooltipClose();
+      setOpen(false);
+    }, 90);
+  };
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center"
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "touch") scheduleClose();
+      }}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={ariaPressed}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") scheduleOpen();
+        }}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible")) {
+            clearTimers();
+            setOpen(true);
+          }
+        }}
+        onBlur={() => {
+          clearTimers();
+          setOpen(false);
+        }}
+        onClick={() => {
+          if (dismissOnClick) {
+            clearTimers();
+            setOpen(false);
+          }
+          onClick();
+        }}
+        className={`h-8 w-8 rounded-full inline-flex items-center justify-center cliniq-control ${
+          isDarkHeroSurface
+            ? "text-slate-100 hover:bg-white/12"
+            : "text-ink hover:bg-black/6"
+        }`}
+      >
+        {children}
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.span
+            aria-hidden="true"
+            onPointerEnter={clearTimers}
+            initial={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: -3, scale: 0.96 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: -2, scale: 0.97 }
+            }
+            transition={{
+              duration: prefersReducedMotion ? 0.01 : 0.14,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className={`absolute top-[calc(100%+7px)] left-1/2 -translate-x-1/2 z-50 origin-top whitespace-nowrap rounded-full px-3 py-[7px] text-[12px] font-medium leading-none tracking-[-0.01em] select-none before:content-[''] before:absolute before:-top-2 before:inset-x-0 before:h-2 ${
+              isDarkHeroSurface
+                ? "bg-[var(--cliniq-obsidian-cta)] text-[var(--cliniq-black)] shadow-[0_10px_24px_-6px_rgba(0,0,0,0.45)]"
+                : "bg-pill text-pill-ink shadow-[0_8px_20px_-6px_rgba(17,19,24,0.28)]"
+            }`}
+          >
+            {label}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

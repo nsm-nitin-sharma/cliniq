@@ -1,351 +1,652 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import {
-  ShieldCheck,
-  Clock,
-  Mic,
-  Tv,
-  MonitorDown,
-  Lock,
-  CheckCircle2,
-  Sparkles,
-  Calendar,
-  CreditCard,
-} from "lucide-react";
-import { Quincy3D } from "../mascot/Quincy3D";
+import Image from "next/image";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowUp, Plus, Lock, Check } from "lucide-react";
+
+export type HeroMood = "ivory" | "sage" | "sunshine" | "obsidian" | "lilac";
+
+const MOOD_ORDER: HeroMood[] = [
+  "ivory",
+  "sage",
+  "sunshine",
+  "obsidian",
+  "lilac",
+];
 
 interface HeroSectionProps {
-  onOpenAuthModal: (mode: "google" | "demo") => void;
+  onOpenDialog: (mode: "google" | "search" | "privacy" | "terms") => void;
+  mood: HeroMood;
+  onChangeMood: (m: HeroMood) => void;
+  darkMode: boolean;
 }
 
-const SERVICES = [
-  { id: "cardiac", name: "Comprehensive Consult", duration: 50, price: 1200 },
-  { id: "followup", name: "Quick Follow-Up", duration: 15, price: 450 },
-];
+const WORDMARKS = [
+  "/brand/cliniq-wordmark.png",
+  "/brand/cliniq-wordmark-sage.png",
+  "/brand/cliniq-wordmark-dark-sage.png",
+  "/brand/cliniq-wordmark-dark-warm.png",
+  "/brand/cliniq-wordmark-white.png",
+  "/brand/cliniq-wordmark-espresso.png",
+] as const;
 
-const DAYS = [
-  { label: "Mon", date: "14", slots: ["09:30", "10:30", "11:45", "17:00"] },
-  { label: "Tue", date: "15", slots: ["09:00", "11:00", "17:30"] },
-  { label: "Wed", date: "16", slots: ["10:00", "12:00", "18:00"] },
-  { label: "Thu", date: "17", slots: [] }, // Off day
-  { label: "Fri", date: "18", slots: ["09:30", "10:45", "16:30"] },
-  { label: "Sat", date: "19", slots: ["10:00", "11:15"] },
-  { label: "Sun", date: "20", slots: [] },
-];
+interface MoodSlideStyle {
+  bgClass: string;
+  glowClass: string;
+  wordmark: (typeof WORDMARKS)[number];
+  isDarkSlide: boolean;
+  label: string;
+  headlineColor: string;
+  primaryBtn: string;
+  secondaryBtn: string;
+  cardBg: string;
+  subCardBg: string;
+  innerRowBg: string;
+  badgeBg: string;
+  badgeInk: string;
+  accentColor: string;
+}
 
-const QUINCY_LINES = [
-  "Hi! I'm Quincy — drag me around or click me!",
-  "No two patients can ever book the same slot. Zero collisions.",
-  "Doctors just press Space and talk — I update the chart!",
-  "Razorpay holds your slot for 7 minutes while you pay.",
-];
+const LIGHT_MOODS: Record<HeroMood, MoodSlideStyle> = {
+  ivory: {
+    bgClass: "hero-surface-ivory",
+    glowClass: "astryx-hero-glow-ivory",
+    wordmark: "/brand/cliniq-wordmark.png",
+    isDarkSlide: false,
+    label: "Ivory",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:opacity-90",
+    secondaryBtn: "bg-secondary-pill text-ink hover:opacity-85",
+    cardBg: "var(--cliniq-surface)",
+    subCardBg: "var(--cliniq-surface)",
+    innerRowBg: "var(--cliniq-ivory)",
+    badgeBg: "var(--cliniq-badge-green-bg)",
+    badgeInk: "var(--cliniq-badge-green-ink)",
+    accentColor: "var(--cliniq-blue)",
+  },
+  sage: {
+    bgClass: "hero-surface-sage",
+    glowClass: "astryx-hero-glow-sage",
+    wordmark: "/brand/cliniq-wordmark-sage.png",
+    isDarkSlide: false,
+    label: "Sage",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-[var(--cliniq-sage-cta)] text-white hover:opacity-90",
+    secondaryBtn:
+      "bg-[var(--cliniq-sage-secondary)] text-ink hover:opacity-85",
+    cardBg: "var(--cliniq-surface)",
+    subCardBg: "var(--cliniq-surface)",
+    innerRowBg: "var(--cliniq-sage)",
+    badgeBg: "var(--cliniq-sage-badge-bg)",
+    badgeInk: "var(--cliniq-sage-ink)",
+    accentColor: "var(--cliniq-sage-ink)",
+  },
+  sunshine: {
+    bgClass: "hero-surface-sunshine",
+    glowClass: "astryx-hero-glow-sunshine",
+    wordmark: "/brand/cliniq-wordmark.png",
+    isDarkSlide: false,
+    label: "Warm",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:opacity-90",
+    secondaryBtn:
+      "bg-[var(--cliniq-sunshine-secondary)] text-ink hover:opacity-85",
+    cardBg: "var(--cliniq-surface)",
+    subCardBg: "var(--cliniq-surface)",
+    innerRowBg: "var(--cliniq-sunshine)",
+    badgeBg: "var(--cliniq-badge-green-bg)",
+    badgeInk: "var(--cliniq-badge-green-ink)",
+    accentColor: "var(--cliniq-blue)",
+  },
+  obsidian: {
+    bgClass: "hero-surface-obsidian",
+    glowClass: "astryx-hero-glow-obsidian",
+    wordmark: "/brand/cliniq-wordmark-white.png",
+    isDarkSlide: true,
+    label: "Night",
+    headlineColor: "#f3f5f8",
+    primaryBtn:
+      "bg-[var(--cliniq-obsidian-cta)] text-[#111318] hover:bg-white",
+    secondaryBtn: "bg-white/14 text-white hover:bg-white/22",
+    cardBg: "var(--cliniq-obsidian-card)",
+    subCardBg: "var(--cliniq-obsidian-card-alt)",
+    innerRowBg: "rgba(255, 255, 255, 0.06)",
+    badgeBg: "var(--cliniq-badge-green-bg)",
+    badgeInk: "var(--cliniq-badge-green-ink)",
+    accentColor: "var(--cliniq-dark-blue)",
+  },
+  lilac: {
+    bgClass: "hero-surface-lilac",
+    glowClass: "astryx-hero-glow-lilac",
+    wordmark: "/brand/cliniq-wordmark-espresso.png",
+    isDarkSlide: false,
+    label: "Lilac",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn:
+      "bg-[var(--cliniq-lilac-cta)] text-[#f8f4ed] hover:opacity-90",
+    secondaryBtn:
+      "bg-[var(--cliniq-lilac-secondary)] text-ink hover:opacity-85",
+    cardBg: "var(--cliniq-surface)",
+    subCardBg: "var(--cliniq-surface)",
+    innerRowBg: "var(--cliniq-lilac)",
+    badgeBg: "var(--cliniq-lilac-badge-bg)",
+    badgeInk: "var(--cliniq-lilac-ink)",
+    accentColor: "var(--cliniq-lilac-ink)",
+  },
+};
 
-export function HeroSection({ onOpenAuthModal }: HeroSectionProps) {
-  const [selectedService, setSelectedService] = useState(SERVICES[0]);
-  const [selectedDayIdx, setSelectedDayIdx] = useState(0);
-  const [heldSlot, setHeldSlot] = useState<string | null>(null);
-  const [countdown, setCountdown] = useState(420); // 7:00 hold timer
-  const [quincyLineIdx, setQuincyLineIdx] = useState(0);
+const DARK_MOODS: Record<HeroMood, MoodSlideStyle> = {
+  ivory: {
+    bgClass: "hero-surface-ivory",
+    glowClass: "astryx-hero-glow-ivory",
+    wordmark: "/brand/cliniq-wordmark.png",
+    isDarkSlide: true,
+    label: "Slate",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:bg-white",
+    secondaryBtn: "bg-secondary-pill text-ink hover:opacity-90",
+    cardBg: "var(--cliniq-dark-card-base)",
+    subCardBg: "var(--cliniq-dark-card-alt)",
+    innerRowBg: "rgba(255, 255, 255, 0.06)",
+    badgeBg: "var(--cliniq-badge-green-ink)",
+    badgeInk: "var(--cliniq-badge-green-bg)",
+    accentColor: "var(--cliniq-dark-blue)",
+  },
+  sage: {
+    bgClass: "hero-surface-sage",
+    glowClass: "astryx-hero-glow-sage",
+    wordmark: "/brand/cliniq-wordmark-dark-sage.png",
+    isDarkSlide: true,
+    label: "Matcha Night",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:bg-white",
+    secondaryBtn: "bg-white/12 text-white hover:bg-white/20",
+    cardBg: "var(--cliniq-dark-card-sage)",
+    subCardBg: "var(--cliniq-dark-card-alt)",
+    innerRowBg: "rgba(195, 212, 172, 0.08)",
+    badgeBg: "var(--cliniq-sage-cta)",
+    badgeInk: "var(--cliniq-dark-sage-accent)",
+    accentColor: "var(--cliniq-dark-sage-accent)",
+  },
+  sunshine: {
+    bgClass: "hero-surface-sunshine",
+    glowClass: "astryx-hero-glow-sunshine",
+    wordmark: "/brand/cliniq-wordmark-dark-warm.png",
+    isDarkSlide: true,
+    label: "Espresso Gold",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:bg-white",
+    secondaryBtn: "bg-white/12 text-white hover:bg-white/20",
+    cardBg: "var(--cliniq-dark-card-warm)",
+    subCardBg: "var(--cliniq-dark-card-alt)",
+    innerRowBg: "rgba(243, 226, 133, 0.08)",
+    badgeBg: "var(--cliniq-badge-green-ink)",
+    badgeInk: "var(--cliniq-sage-badge-bg)",
+    accentColor: "var(--cliniq-dark-warm-accent)",
+  },
+  obsidian: {
+    bgClass: "hero-surface-obsidian",
+    glowClass: "astryx-hero-glow-obsidian",
+    wordmark: "/brand/cliniq-wordmark-white.png",
+    isDarkSlide: true,
+    label: "Obsidian",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:bg-white",
+    secondaryBtn: "bg-white/12 text-white hover:bg-white/20",
+    cardBg: "var(--cliniq-obsidian-card)",
+    subCardBg: "var(--cliniq-obsidian-card-alt)",
+    innerRowBg: "rgba(255, 255, 255, 0.06)",
+    badgeBg: "var(--cliniq-sage-cta)",
+    badgeInk: "var(--cliniq-sage-badge-bg)",
+    accentColor: "var(--cliniq-dark-blue)",
+  },
+  lilac: {
+    bgClass: "hero-surface-lilac",
+    glowClass: "astryx-hero-glow-lilac",
+    wordmark: "/brand/cliniq-wordmark-white.png",
+    isDarkSlide: true,
+    label: "Midnight",
+    headlineColor: "var(--cliniq-ink)",
+    primaryBtn: "bg-pill text-pill-ink hover:bg-white",
+    secondaryBtn: "bg-white/12 text-white hover:bg-white/20",
+    cardBg: "var(--cliniq-dark-card-lilac)",
+    subCardBg: "var(--cliniq-dark-card-alt)",
+    innerRowBg: "rgba(207, 213, 252, 0.08)",
+    badgeBg: "var(--cliniq-lilac-badge-bg)",
+    badgeInk: "var(--cliniq-lilac-ink)",
+    accentColor: "var(--cliniq-lilac-badge-bg)",
+  },
+};
+
+export function HeroSection({
+  onOpenDialog,
+  mood,
+  onChangeMood,
+  darkMode,
+}: HeroSectionProps) {
+  const [slotLocked, setSlotLocked] = useState(false);
+  const [manualHold, setManualHold] = useState(false);
+  const [clickSeq, setClickSeq] = useState(0);
+  const prefersReducedMotion = useReducedMotion();
+  const current = (darkMode ? DARK_MOODS : LIGHT_MOODS)[mood];
 
   useEffect(() => {
-    if (!heldSlot) return;
-    setCountdown(420);
-    const id = setInterval(() => {
-      setCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [heldSlot]);
-
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  };
-
-  const activeDay = DAYS[selectedDayIdx];
+    const delay = manualHold ? 12000 : 8000;
+    const timer = window.setTimeout(() => {
+      setManualHold(false);
+      const idx = MOOD_ORDER.indexOf(mood);
+      const next = MOOD_ORDER[(idx + 1) % MOOD_ORDER.length];
+      onChangeMood(next);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [mood, manualHold, clickSeq, onChangeMood]);
 
   return (
     <section
-      id="booking-engine"
-      className="relative pt-28 pb-20 sm:pt-36 sm:pb-28 px-4 sm:px-6 overflow-hidden porcelain-mesh"
+      aria-label="Cliniq overview"
+      className={`md:sticky md:top-0 z-0 overflow-x-clip md:min-h-svh flex flex-col justify-between transition-colors duration-500 ${current.bgClass}`}
     >
-      <div className="max-w-6xl mx-auto grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-        {/* Left Copy & Interactive Slot Simulator */}
-        <div className="lg:col-span-7 space-y-7">
+      {/* Multi-radial Astryx ambient glow layers crossfading cleanly across slides */}
+      {(Object.keys(LIGHT_MOODS) as HeroMood[]).map((key) => (
+        <div
+          key={key}
+          aria-hidden="true"
+          className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
+            LIGHT_MOODS[key].glowClass
+          } ${mood === key ? "opacity-100" : "opacity-0"}`}
+        />
+      ))}
+
+      <div className="relative z-10 max-w-[1380px] w-full mx-auto px-6 pt-24 sm:pt-28 lg:pt-[118px] pb-12 sm:pb-14 flex-1 flex flex-col justify-between">
+        {/* Centered Oversized Astryx-Scale Wordmark, Asymmetric Line-Split Tagline, and Sleek Capsule CTAs */}
+        <div className="relative z-20 flex flex-col items-center text-center max-w-[820px] mx-auto lg:mt-8">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", bounce: 0, duration: 0.45 }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0f766e]/10 border border-[#0f766e]/20 text-[#0f766e] text-xs font-semibold"
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="relative mb-5 h-20 sm:h-[106px] lg:h-[120px] w-[300px] sm:w-[410px] lg:w-[475px]"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Free Plan Available · Installable Chrome App</span>
+            {WORDMARKS.map((src) => {
+              const active = current.wordmark === src;
+              return (
+                <Image
+                  key={src}
+                  src={src}
+                  alt={active ? "Cliniq" : ""}
+                  aria-hidden={!active}
+                  width={475}
+                  height={120}
+                  priority
+                  className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
+                    active ? "opacity-100" : "opacity-0 pointer-events-none"
+                  }`}
+                />
+              );
+            })}
           </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 18 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              type: "spring",
-              bounce: 0,
-              duration: 0.5,
+              duration: 0.45,
               delay: 0.05,
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="display-type text-4xl sm:text-6xl font-bold text-[#0f172a]"
+            style={{ color: current.headlineColor }}
+            className="font-sans tracking-[-0.025em] leading-[1.15] text-[1.65rem] sm:text-[2.2rem] lg:text-[2.5rem] transition-colors duration-300"
           >
-            The Operating System for{" "}
-            <span className="text-[#0f766e]">Modern Clinics.</span>
+            <span className="font-normal">
+              Patients wait less and doctors focus
+            </span>
+            <br />
+            <span className="font-bold">more with AI doing busywork</span>
           </motion.h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              type: "spring",
-              bounce: 0,
-              duration: 0.5,
-              delay: 0.1,
-            }}
-            className="text-base sm:text-lg text-[#475569] max-w-2xl leading-relaxed"
-          >
-            Zero-double-booking Razorpay appointments, live Waiting Room TV
-            queues, complete patient EHR, and a{" "}
-            <span className="font-semibold text-[#0f172a]">
-              voice-activated Agentic AI
-            </span>{" "}
-            that updates prescriptions hands-free while you focus on your
-            patient.
-          </motion.p>
-
-          {/* Primary CTAs */}
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              type: "spring",
-              bounce: 0,
-              duration: 0.5,
-              delay: 0.15,
+              duration: 0.45,
+              delay: 0.1,
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="flex flex-wrap items-center gap-3"
+            className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
           >
             <button
               type="button"
-              onClick={() => onOpenAuthModal("google")}
-              className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm sm:text-base shadow-lg shadow-teal-900/20 tactile-press"
+              onClick={() => onOpenDialog("google")}
+              className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.primaryBtn}`}
             >
-              <span>Launch Your Clinic Free</span>
+              Start 7-day trial
             </button>
-            <a
-              href="#voice-ai"
-              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl glass-card text-[#0f172a] font-semibold text-sm sm:text-base hover:bg-white tactile-press"
+            <button
+              type="button"
+              onClick={() => onOpenDialog("search")}
+              className={`h-[38px] min-w-[164px] px-6 rounded-full text-[13px] font-medium inline-flex items-center justify-center cliniq-control ${current.secondaryBtn}`}
             >
-              <Mic className="h-4 w-4 text-[#0f766e]" />
-              <span>Try Voice AI Live</span>
-            </a>
+              Find a doctor
+            </button>
           </motion.div>
 
-          {/* Capability Badges */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.25, duration: 0.4 }}
-            className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs font-medium text-[#475569]"
+          <p
+            className={`mt-3 text-[12px] ${
+              current.isDarkSlide ? "text-slate-300" : "text-muted"
+            }`}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-[#059669]" />
-              Zero Double-Booking Lock
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <CreditCard className="h-4 w-4 text-[#1d4ed8]" />
-              Razorpay Verified Holds
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Tv className="h-4 w-4 text-[#0f766e]" />
-              Live Waiting Room TV
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MonitorDown className="h-4 w-4 text-[#d97706]" />
-              Chrome PWA App
-            </span>
-          </motion.div>
+            7-day full clinic trial ·{" "}
+            <a href="#meet-niko" className="underline underline-offset-2">
+              Meet Niko
+            </a>
+          </p>
+        </div>
 
-          {/* Interactive 7-Day Slot Locking Mini-Widget */}
+        {/* Taller Astryx-Scale Flanking Product Cards */}
+        <div className="mt-8 lg:-mt-16 flex flex-col md:flex-row items-center md:items-end justify-between gap-8 relative pointer-events-none">
+          {/* Far Left Taller Floating Card: Spoken Chart Updates */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              type: "spring",
-              bounce: 0,
               duration: 0.55,
-              delay: 0.2,
+              delay: 0.14,
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="glass-card rounded-3xl p-4 sm:p-5 max-w-xl"
+            className="relative w-full max-w-[276px] pointer-events-auto"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[#0f766e]" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                  Interactive 7-Day Slot Engine
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-                {SERVICES.map((svc) => {
-                  const active = svc.id === selectedService.id;
-                  return (
-                    <button
-                      key={svc.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedService(svc);
-                        setHeldSlot(null);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors tactile-press ${
-                        active
-                          ? "bg-white text-[#0f172a] shadow-xs"
-                          : "text-[#475569] hover:text-[#0f172a]"
-                      }`}
-                    >
-                      {svc.name} ·{" "}
-                      <span className="tabular-nums">{svc.duration}m</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <span
+              style={{
+                backgroundColor: current.badgeBg,
+                color: current.badgeInk,
+              }}
+              className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium mb-2 transition-colors duration-300"
+            >
+              Voice charting
+            </span>
 
-            {/* 7-day selector */}
-            <div className="grid grid-cols-7 gap-1.5 my-3">
-              {DAYS.map((day, idx) => {
-                const isSelected = idx === selectedDayIdx;
-                const isOff = day.slots.length === 0;
-                return (
-                  <button
-                    key={day.date}
-                    type="button"
-                    disabled={isOff}
-                    onClick={() => {
-                      setSelectedDayIdx(idx);
-                      setHeldSlot(null);
-                    }}
-                    className={`py-2 rounded-xl flex flex-col items-center justify-center text-xs transition-all tactile-press ${
-                      isOff
-                        ? "opacity-40 bg-slate-100 cursor-not-allowed"
-                        : isSelected
-                          ? "bg-[#0f766e] text-white shadow-sm"
-                          : "bg-slate-50 hover:bg-slate-100 text-[#0f172a]"
-                    }`}
-                  >
-                    <span className="text-[10px] opacity-80">{day.label}</span>
-                    <span className="font-semibold tabular-nums">
-                      {day.date}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Slots */}
-            <div className="flex flex-wrap items-center gap-2">
-              {activeDay.slots.map((slot) => {
-                const isHeld = heldSlot === slot;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => setHeldSlot(slot)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums flex items-center gap-1.5 tactile-press ${
-                      isHeld
-                        ? "bg-[#d97706]/15 text-[#b45309] border border-[#d97706]/40"
-                        : "bg-white border border-slate-200 hover:border-[#0f766e] text-[#0f172a]"
-                    }`}
-                  >
-                    {isHeld ? (
-                      <Lock className="h-3 w-3" />
-                    ) : (
-                      <Clock className="h-3 w-3 text-[#0f766e]" />
-                    )}
-                    {slot}
-                  </button>
-                );
-              })}
-            </div>
-
-            <AnimatePresence mode="wait">
-              {heldSlot && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: "auto", marginTop: 12 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                  transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-                  className="overflow-hidden"
+            <div
+              style={{ backgroundColor: current.cardBg }}
+              className={`rounded-[22px] p-4.5 astryx-float-shadow transition-colors duration-300 ${
+                current.isDarkSlide
+                  ? "text-white border border-white/10"
+                  : "text-ink"
+              }`}
+            >
+              <div className="space-y-0.5">
+                <div className="text-[16px] font-semibold">Consult notes</div>
+                <p
+                  className={`text-[12px] leading-snug ${
+                    current.isDarkSlide ? "text-slate-300" : "text-muted"
+                  }`}
                 >
-                  <div className="rounded-2xl bg-[#0f766e]/[0.07] border border-[#0f766e]/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 text-[#0f172a]">
-                      <CheckCircle2 className="h-4 w-4 text-[#059669] shrink-0" />
-                      <span>
-                        Locked <strong>{heldSlot}</strong> for{" "}
-                        <strong className="tabular-nums">
-                          {selectedService.duration}m
-                        </strong>{" "}
-                        (₹
-                        <span className="tabular-nums">
-                          {selectedService.price}
-                        </span>
-                        )
-                      </span>
-                    </div>
-                    <span className="font-mono font-semibold text-[#b45309] tabular-nums">
-                      Hold expires in {formatTimer(countdown)}
+                  Speak to adjust prescriptions cleanly for the active patient.
+                </p>
+              </div>
+
+              <div
+                style={{ backgroundColor: current.innerRowBg }}
+                className="mt-3.5 rounded-2xl p-3.5 min-h-[144px] flex flex-col justify-between transition-colors duration-300"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold">
+                    Rahul Verma
+                  </span>
+                  <span className="text-[10.5px] font-medium text-alert">
+                    Penicillin allergy
+                  </span>
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span
+                      className={
+                        current.isDarkSlide ? "text-slate-300" : "text-muted"
+                      }
+                    >
+                      Metformin HCl
+                    </span>
+                    <span
+                      style={{ color: current.accentColor }}
+                      className="font-mono font-semibold tabular-nums"
+                    >
+                      500 → 200 mg
                     </span>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span
+                      className={
+                        current.isDarkSlide ? "text-slate-300" : "text-muted"
+                      }
+                    >
+                      Sitting BP
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      130/85
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <a
+                href="#workbench"
+                style={{ backgroundColor: current.subCardBg }}
+                className={`-mt-4 -mr-6 relative z-10 rounded-2xl px-3.5 py-2.5 astryx-float-shadow flex items-center justify-between gap-2 cliniq-control ${
+                  current.isDarkSlide
+                    ? "text-white border border-white/10"
+                    : "text-ink border border-black/5"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`h-6 w-6 rounded-full flex items-center justify-center shrink-0 ${
+                      current.isDarkSlide
+                        ? "bg-white/10 text-white"
+                        : "bg-recessed text-ink"
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </span>
+                  <span className="text-[12px] truncate">
+                    Call Niko by Spacebar…
+                  </span>
+                </div>
+                <span
+                  className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${current.primaryBtn}`}
+                >
+                  <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </span>
+              </a>
+            </div>
+          </motion.div>
+
+          {/* Far Right Taller Floating Card: 7-Day Schedule + Live Queue */}
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.55,
+              delay: 0.18,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="relative w-full max-w-[276px] pointer-events-auto"
+          >
+            <div className="flex justify-end mb-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                  current.isDarkSlide ? "text-slate-300" : "text-ink"
+                }`}
+              >
+                <span
+                  style={{ backgroundColor: current.accentColor }}
+                  className="h-2 w-2 rounded-full"
+                />
+                Zero double-booking
+              </span>
+            </div>
+
+            <div
+              style={{ backgroundColor: current.cardBg }}
+              className={`rounded-[22px] p-4.5 astryx-float-shadow transition-colors duration-300 ${
+                current.isDarkSlide
+                  ? "text-white border border-white/10"
+                  : "text-ink"
+              }`}
+            >
+              {/* Tall Visual Top Block Matching Astryx Right Card Proportions */}
+              <div
+                style={{ backgroundColor: current.innerRowBg }}
+                className="rounded-2xl p-3.5 min-h-[138px] flex flex-col justify-between transition-colors duration-300"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[13.5px] font-semibold">
+                      Dr. Meera Iyer
+                    </div>
+                    <div
+                      className={`text-[11px] ${
+                        current.isDarkSlide ? "text-slate-300" : "text-muted"
+                      }`}
+                    >
+                      Orthopedics · Reviews 4.8
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 text-center text-[10.5px] font-medium">
+                  <div
+                    className={`rounded-lg py-1.5 ${
+                      current.isDarkSlide ? "bg-white/8" : "bg-surface/80"
+                    }`}
+                  >
+                    Mon 10:00
+                  </div>
+                  <div
+                    style={{ backgroundColor: current.accentColor }}
+                    className="rounded-lg py-1.5 text-white font-semibold"
+                  >
+                    Tue 11:00
+                  </div>
+                  <div className="rounded-lg py-1.5 opacity-55">Thu Away</div>
+                </div>
+              </div>
+
+              {/* Overlapping Horizontal Slot Hold Popover */}
+              <div
+                style={{ backgroundColor: current.subCardBg }}
+                className={`-ml-7 -mt-7 mb-3.5 relative z-10 rounded-2xl p-3 astryx-float-shadow space-y-2 ${
+                  current.isDarkSlide
+                    ? "text-white border border-white/10"
+                    : "text-ink border border-black/5"
+                }`}
+              >
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold">Sports review, 40m</span>
+                  <span
+                    style={{ color: current.accentColor }}
+                    className="font-mono font-semibold tabular-nums"
+                  >
+                    11:00
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSlotLocked((s) => !s)}
+                  className={`w-full h-8 rounded-full text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cliniq-control whitespace-nowrap ${
+                    slotLocked
+                      ? "bg-[var(--cliniq-ok)] text-white"
+                      : current.primaryBtn
+                  }`}
+                >
+                  {slotLocked ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Held 06:59</span>
+                      <span className="opacity-75">₹49</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3 w-3" strokeWidth={1.75} />
+                      <span>Hold slot</span>
+                      <span className="opacity-75">₹49</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium">Waiting room</span>
+                  <span
+                    className={`font-medium ${
+                      current.isDarkSlide ? "text-slate-300" : "text-muted"
+                    }`}
+                  >
+                    Rahul Verma
+                  </span>
+                </div>
+                <div
+                  className={`h-1.5 w-full rounded-full overflow-hidden ${
+                    current.isDarkSlide ? "bg-white/12" : "bg-black/8"
+                  }`}
+                >
+                  <div
+                    style={{ backgroundColor: current.accentColor }}
+                    className="h-full w-3/4 rounded-full transition-colors duration-300"
+                  />
+                </div>
+                <div
+                  className={`text-[10.5px] ${
+                    current.isDarkSlide ? "text-slate-400" : "text-muted"
+                  }`}
+                >
+                  Up next: Ananya Sharma
+                </div>
+              </div>
+            </div>
           </motion.div>
         </div>
 
-        {/* Right 3D Quincy Hero Stage */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: "spring", bounce: 0.15, duration: 0.6 }}
-          className="lg:col-span-5 flex flex-col items-center justify-center relative"
+        {/* Astryx 5-Dot Live Theme Switcher */}
+        <div
+          role="group"
+          aria-label="Preview clinic theme"
+          className="mt-6 lg:mt-4 flex items-center justify-center gap-1.5"
         >
-          {/* Ambient Glow Ring */}
-          <div className="absolute inset-8 rounded-full bg-gradient-to-tr from-[#0f766e]/20 via-[#14b8a6]/10 to-[#1d4ed8]/15 blur-3xl -z-10" />
-
-          {/* Interactive Speech Bubble */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={quincyLineIdx}
-              initial={{ opacity: 0, y: 8, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.95 }}
-              transition={{ type: "spring", bounce: 0, duration: 0.28 }}
-              className="glass-card rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium text-[#0f172a] shadow-md mb-2 max-w-xs text-center"
-            >
-              {QUINCY_LINES[quincyLineIdx]}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* 3D Canvas */}
-          <div className="w-full max-w-[380px] aspect-square relative flex items-center justify-center">
-            <Quincy3D
-              size="hero"
-              className="w-full h-full"
-              onInteract={() =>
-                setQuincyLineIdx((i) => (i + 1) % QUINCY_LINES.length)
-              }
-            />
-          </div>
-
-          <span className="text-[11px] font-medium text-[#64748b] -mt-3">
-            Drag to rotate Quincy · Click for a hop
-          </span>
-        </motion.div>
+          {(Object.keys(LIGHT_MOODS) as HeroMood[]).map((key) => {
+            const active = mood === key;
+            return (
+              <motion.button
+                key={key}
+                type="button"
+                aria-label={`Switch hero theme to ${
+                  (darkMode ? DARK_MOODS : LIGHT_MOODS)[key].label
+                }`}
+                aria-pressed={active}
+                onClick={() => {
+                  setManualHold(true);
+                  setClickSeq((n) => n + 1);
+                  onChangeMood(key);
+                }}
+                animate={{ width: active ? 24 : 10 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0.01 }
+                    : { type: "spring", stiffness: 520, damping: 34 }
+                }
+                className={`relative h-2.5 rounded-full border-[1.75px] transition-colors duration-200 cliniq-control before:content-[''] before:absolute before:-inset-y-2 before:-inset-x-0.5 ${
+                  active
+                    ? current.isDarkSlide
+                      ? "bg-white border-white"
+                      : "bg-pill border-pill"
+                    : current.isDarkSlide
+                      ? "bg-transparent border-white/50 hover:border-white/85"
+                      : "bg-transparent border-black/50 hover:border-black/85"
+                }`}
+              />
+            );
+          })}
+        </div>
       </div>
     </section>
   );
