@@ -37,13 +37,13 @@ Every tool, service, and library uses open-source or generous free-tier infrastr
 - Doctors configure **Services** with custom durations (e.g., 15m, 25m, 50m) and fees.
 - Doctors manage **Weekly Working Hours** (open/close/split shifts), **Buffer Times**, **Date Overrides / Leaves / Emergency Blocks**, and **7-day+ Advance Windows**.
 - **Global Doctor & Clinic Discovery**: Patients can search across Cliniq by doctor name, specialty, clinic name, or city/locality to view doctor profiles, **Google Reviews**, services, contact information, and live **7-day availability**, and book directly after Google Sign-In.
-- **Strict 1-Person-Per-Slot Lock & Booking Sources**: PostgreSQL `tstzrange` + `EXCLUDE USING gist (doctor_id WITH =, time_range WITH &&) WHERE (status IN ('HELD', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'))`. Supports `bookingSource`: `ONLINE_PAID` (Google Login + 7-min Razorpay hold), `WALK_IN`, and `FOLLOW_UP` (added directly by authenticated clinic staff/doctors under the exact same DB exclusion lock without requiring online Google login/fee), plus pre-built cancellation/refund columns.
+- **Strict 1-Person-Per-Slot Lock & Booking Sources**: PostgreSQL `tstzrange` + `EXCLUDE USING gist (doctor_id WITH =, time_range WITH &&) WHERE (status IN ('HELD', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'))`. Supports `bookingSource`: `ONLINE_PAID` (Google Login + 7-min Razorpay hold), `WALK_IN` (either patient **Scan-QR self-checkout** paying the fixed platform fee directly OR **1-tap Staff Desk Walk-In** atomically deducting the fixed fee from the clinic's **Prepaid Booking Wallet** — zero per-patient OTP checkout friction while guaranteeing 100% fee collection!), and `FOLLOW_UP`, plus pre-built cancellation/refund columns.
 - **Two-Phase Payment Hold**: Clicking Pay atomically creates a `HELD` lock for 7 minutes with a live countdown; verified Razorpay webhook transitions `HELD` → `CONFIRMED`. Expired holds auto-release.
 
 ### B. Live Queue & Waiting Room Display
 - **Waiting Room TV Screen (`/tv/<clinic-slug>`)**: High-contrast dark display updated in real time via SSE showing *Now Serving* (Token #, Cabin #, privacy toggle), *Up Next*, dynamic *Estimated Wait Time*, and *Doctor Status*.
 - **Patient Mobile Live Tracker**: Real-time queue position link for booked patients.
-- **Staff Queue Console**: Check-in, Call Next, Priority/Emergency Insert, No-Show, Reassign Room, Walk-in booking.
+- **Staff Queue Console**: Check-in, Call Next, **Drag-and-Drop Queue Reordering** (persisted atomically via `queueOrder` + `AuditLog`), Priority/Emergency Insert, No-Show, Reassign Room, 1-tap Walk-in booking via **Prepaid Clinic Desk Wallet** (or QR self-pay fallback).
 
 ### C. Doctor Clinical Workspace & Full Patient EHR
 - **Patient Header**: Name, DOB/Age, Sex, Blood Group, Phone, Address, Emergency Contact, **Allergy Alert Banner**, Chronic Conditions, Past Surgeries.

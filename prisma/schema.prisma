@@ -62,6 +62,20 @@ enum BookingSource {
   FOLLOW_UP
 }
 
+enum FeeSettlementMethod {
+  RAZORPAY_ONLINE
+  DESK_WALLET
+  DESK_QR
+  FOLLOW_UP_WAIVED
+}
+
+enum WalletEntryType {
+  TOP_UP
+  WALK_IN_FEE_DEBIT
+  REFUND_CREDIT
+  ADJUSTMENT
+}
+
 enum AppointmentStatus {
   HELD
   CONFIRMED
@@ -75,6 +89,7 @@ enum AppointmentStatus {
 
 enum PaymentKind {
   BOOKING_FEE
+  WALLET_TOP_UP
   SUBSCRIPTION
   AD_PLACEMENT
 }
@@ -288,6 +303,8 @@ model Clinic {
 
   organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   subscription        ClinicSubscription?
+  wallet              ClinicWallet?
+  walletLedgerEntries WalletLedgerEntry[]
   payoutAccount       ClinicPayoutAccount?
   memberships         ClinicMembership[]
   invitations         ClinicInvitation[]
@@ -627,15 +644,17 @@ model Appointment {
   serviceId          String?
   clinicPatientId    String
   bookedByUserId     String?
-  bookingSource      BookingSource               @default(ONLINE_PAID)
-  status             AppointmentStatus           @default(HELD)
-  startsAt           DateTime                    @db.Timestamptz(6)
-  endsAt             DateTime                    @db.Timestamptz(6)
-  timeRange          Unsupported("tstzrange")?
-  holdExpiresAt      DateTime?                   @db.Timestamptz(6)
-  idempotencyKey     String                      @unique
-  queueDate          DateTime                    @db.Date
-  tokenNumber        Int?
+  bookingSource       BookingSource               @default(ONLINE_PAID)
+  feeSettlementMethod FeeSettlementMethod         @default(RAZORPAY_ONLINE)
+  status              AppointmentStatus           @default(HELD)
+  startsAt            DateTime                    @db.Timestamptz(6)
+  endsAt              DateTime                    @db.Timestamptz(6)
+  timeRange           Unsupported("tstzrange")?
+  holdExpiresAt       DateTime?                   @db.Timestamptz(6)
+  idempotencyKey      String                      @unique
+  queueDate           DateTime                    @db.Date
+  queueOrder          Int                         @default(0)
+  tokenNumber         Int?
   tokenLabel         String?
   queuePriority      Int                         @default(0)
   cabinLabel         String?
@@ -652,19 +671,63 @@ model Appointment {
   createdAt          DateTime                    @default(now())
   updatedAt          DateTime                    @updatedAt
 
-  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  doctor        DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  service       Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  clinicPatient ClinicPatient @relation(fields: [clinicPatientId], references: [id], onDelete: Restrict)
-  bookedByUser  User?         @relation("AppointmentBooker", fields: [bookedByUserId], references: [id], onDelete: SetNull)
+  clinic        Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor        DoctorProfile       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  service       Service?            @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  clinicPatient ClinicPatient       @relation(fields: [clinicPatientId], references: [id], onDelete: Restrict)
+  bookedByUser  User?               @relation("AppointmentBooker", fields: [bookedByUserId], references: [id], onDelete: SetNull)
   payments      Payment[]
+  walletEntries WalletLedgerEntry[]
   encounter     Encounter?
 
   @@index([clinicId, queueDate, status])
+  @@index([clinicId, queueDate, queueOrder])
   @@index([doctorId, startsAt])
   @@index([clinicPatientId, startsAt])
   @@index([holdExpiresAt, status])
   @@map("appointments")
+}
+
+// ---------------------------------------------------------------------------
+// Prepaid Walk-In Clinic Desk Wallet (Zero-Friction 1-Tap Desk Booking)
+// ---------------------------------------------------------------------------
+
+model ClinicWallet {
+  id                       String   @id @default(cuid())
+  clinicId                 String   @unique
+  balancePaise             Int      @default(0)
+  lowBalanceThresholdPaise Int      @default(24500)
+  autoTopUpEnabled         Boolean  @default(false)
+  metadata                 Json?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  clinic        Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  ledgerEntries WalletLedgerEntry[]
+
+  @@map("clinic_wallets")
+}
+
+model WalletLedgerEntry {
+  id                String          @id @default(cuid())
+  walletId          String
+  clinicId          String
+  appointmentId     String?
+  paymentId         String?
+  entryType         WalletEntryType
+  amountPaise       Int
+  balanceAfterPaise Int
+  description       String
+  createdByUserId   String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+
+  wallet      ClinicWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  clinic      Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, createdAt])
+  @@index([walletId, createdAt])
+  @@map("wallet_ledger_entries")
 }
 
 // ---------------------------------------------------------------------------

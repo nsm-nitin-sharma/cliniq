@@ -171,6 +171,13 @@ export async function POST(request: Request) {
         },
       });
 
+      await tx.clinicWallet.create({
+        data: {
+          clinicId: clinic.id,
+          balancePaise: 0,
+        },
+      });
+
       await tx.clinicMembership.create({
         data: {
           clinicId: clinic.id,
